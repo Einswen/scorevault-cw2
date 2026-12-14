@@ -1,0 +1,10 @@
+.env
+.venv/
+.venv-sql/
+.tools/
+.uv-cache/
+.azure/
+*.zip
+*.log
+.DS_Store
+__pycache__/

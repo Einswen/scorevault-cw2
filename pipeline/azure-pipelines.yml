@@ -1,0 +1,54 @@
+# Azure DevOps pipeline — COM682 CW2 ScoreVault
+# Connect this pipeline to the GitHub repository (authorize once in Azure DevOps),
+# then run: build front end, publish artifact, optionally deploy to Blob static website.
+
+trigger:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  - name: FRONTEND_DIR
+    value: frontend
+
+steps:
+  - checkout: self
+
+  - task: NodeTool@0
+    inputs:
+      versionSpec: "20.x"
+    displayName: "Use Node 20"
+
+  # Simple static build: validate HTML/JS syntax and zip the site.
+  - script: |
+      set -e
+      node --check $(FRONTEND_DIR)/app.js
+      mkdir -p $(Build.ArtifactStagingDirectory)/site
+      cp -R $(FRONTEND_DIR)/* $(Build.ArtifactStagingDirectory)/site/
+      echo "Build OK: $(date -u)"
+    displayName: "Build static site"
+
+  - task: PublishBuildArtifacts@1
+    inputs:
+      PathtoPublish: "$(Build.ArtifactStagingDirectory)/site"
+      ArtifactName: "scorevault-site"
+    displayName: "Publish site artifact"
+
+  # Bonus (not required by the brief): deploy the artifact to the Blob static website.
+  # Requires an Azure service connection named 'scorevault-azure' and storage account name variable.
+  - task: AzureCLI@2
+    inputs:
+      azureSubscription: "scorevault-azure"
+      scriptType: bash
+      scriptLocation: inlineScript
+      inlineScript: |
+        az storage blob upload-batch \
+          --account-name "$(STORAGE_ACCOUNT)" \
+          --destination '$web' \
+          --source "$(Build.ArtifactStagingDirectory)/site" \
+          --overwrite
+    displayName: "Deploy to Blob static website"
+    condition: and(succeeded(), ne(variables['STORAGE_ACCOUNT'], ''))
