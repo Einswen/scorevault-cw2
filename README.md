@@ -46,4 +46,4 @@ Azure DevOps Pipeline (GitHub) → build → deploy static site
 - [x] CI/CD pipeline green in Azure DevOps (`bowenlai-scorevault/ScoreVault`, build 4 succeeded)
 - [x] Front end live at https://stscorevaultb01089110.z55.web.core.windows.net/ (search/filter, Stats button, Translate button, Blob SAS file/video links)
 - [x] DELETE cascades to Blob objects; PUT refreshes `updated_at`
-- [ ] Video recorded and submitted
+- [ ] Video recorded and submitted (paused for cost on 2026-12-14; see docs/PAUSED.md — run scripts/resume_after_pause.sh before recording)
