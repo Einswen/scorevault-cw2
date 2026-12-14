@@ -50,3 +50,11 @@
 - [ ] Functions stats / translate 各调一次成功
 - [ ] Azure DevOps pipeline 绿
 - [ ] 时长 < 5:00，音画同步
+
+## 补充（2026-12-14 之后的实际状态）
+
+- 前端已加两个按钮：**Stats (Function)**（调用 `/api/stats`，显示按乐器/授权统计）和 **Translate description (AI Translator)**（把描述翻译成中文）。
+- 列表里的文件名/▶ video 是可点击的 Blob SAS 链接。
+- DELETE 现在会级联删除对应 Blob；PUT 会刷新 `updated_at`。
+- 演示视频里展示最近一次绿色构建（构建 6/7，`fa111a6`），以及 Python v1 函数（`stats`、`translate`）。
+- 与 CW1 设计的偏差：`/scores?id=` 用查询参数而非路径参数（Logic App 触发器签名约束）；媒体文件由 Logic Apps 的 Blob 连接器写入（而非浏览器 SAS 直传）；读取用容器级只读 SAS 链接。

@@ -31,7 +31,8 @@ Azure DevOps Pipeline (GitHub) → build → deploy static site
 | `frontend/` | Static SPA (HTML/CSS/JS) |
 | `sql/schema.sql` | Azure SQL schema |
 | `api/` | Logic App workflow definitions (generated) |
-| `functions/` | Python Function App (stats + translate) |
+| `functions/` | Python v1 Function App (stats + translate) — HTTP functions use `type: http`, output name `$return` |
+| `infra/workflows/` | Deployed Logic Apps workflow definitions (raa/ria/uia/dia/cia/vup) |
 | `pipeline/azure-pipelines.yml` | Azure DevOps build/deploy pipeline |
 | `infra/` | Deployment scripts/templates |
 | `docs/PLAN.md` | Rubric-first execution plan |
@@ -43,5 +44,6 @@ Azure DevOps Pipeline (GitHub) → build → deploy static site
 - [x] Logic Apps CRUD verified end-to-end (raa/cia/ria/uia/dia/vup)
 - [x] Azure Functions (stats + translate) deployed and verified (Python v1 model)
 - [x] CI/CD pipeline green in Azure DevOps (`bowenlai-scorevault/ScoreVault`, build 4 succeeded)
-- [x] Front end live at https://stscorevaultb01089110.z55.web.core.windows.net/
+- [x] Front end live at https://stscorevaultb01089110.z55.web.core.windows.net/ (search/filter, Stats button, Translate button, Blob SAS file/video links)
+- [x] DELETE cascades to Blob objects; PUT refreshes `updated_at`
 - [ ] Video recorded and submitted
