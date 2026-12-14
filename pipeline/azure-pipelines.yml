@@ -8,7 +8,9 @@ trigger:
       - main
 
 pool:
-  vmImage: ubuntu-latest
+  name: Default
+  demands:
+    - Agent.Version -gtVersion 2.182.1
 
 variables:
   - name: FRONTEND_DIR
@@ -16,11 +18,6 @@ variables:
 
 steps:
   - checkout: self
-
-  - task: NodeTool@0
-    inputs:
-      versionSpec: "20.x"
-    displayName: "Use Node 20"
 
   # Simple static build: validate HTML/JS syntax and zip the site.
   - script: |
