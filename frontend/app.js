@@ -147,9 +147,44 @@ async function onAction(e) {
 document.addEventListener("DOMContentLoaded", () => {
   $("#btn-new").addEventListener("click", () => openForm(null));
   $("#btn-cancel").addEventListener("click", () => $("#form-card").classList.add("hidden"));
+  $("#btn-stats").addEventListener("click", showStats);
+  $("#btn-translate").addEventListener("click", translateDescription);
   $("#score-form").addEventListener("submit", save);
   $("#rows").addEventListener("click", onAction);
   $("#search").addEventListener("input", () => load());
   $("#filter-instrument").addEventListener("change", () => load());
   load();
 });
+
+async function showStats() {
+  const base = (API.functions || "").replace(/\/$/, "");
+  try {
+    const data = await request(base + "/api/stats");
+    $("#stats-out").textContent = JSON.stringify(data, null, 2);
+    $("#stats-card").classList.remove("hidden");
+    setStatus("Statistics loaded from Azure Function");
+  } catch (err) {
+    setStatus("Stats failed: " + err.message, false);
+  }
+}
+
+async function translateDescription() {
+  const base = (API.functions || "").replace(/\/$/, "");
+  const text = ($("#f-description").value || $("#f-title").value || "").trim();
+  if (!text) {
+    setStatus("Enter a description or title first", false);
+    return;
+  }
+  try {
+    const data = await request(base + "/api/translate", {
+      method: "POST",
+      body: JSON.stringify({ text, to: "zh-Hans" }),
+    });
+    const out = $("#translate-out");
+    out.textContent = "Translation: " + data.translated;
+    out.classList.remove("hidden");
+    setStatus("Translated with Azure AI Translator");
+  } catch (err) {
+    setStatus("Translate failed: " + err.message, false);
+  }
+}

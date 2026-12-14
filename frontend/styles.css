@@ -55,3 +55,4 @@ tr:hover td { background: #f8fafc; }
 .tag.PUBLIC_DOMAIN { background: #e7f5ec; color: #0a7d33; }
 .tag.LICENSED { background: #e8effd; color: #2b5fd9; }
 .tag.CLASSROOM_ONLY { background: #fdeaea; color: #b00020; }
+.stats-out { background:#0f1b2d; color:#e6edf7; padding:14px; border-radius:8px; overflow:auto; font-size:13px; margin:0; }

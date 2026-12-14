@@ -10,3 +10,5 @@
 __pycache__/
 
 .agent/
+functions/.python_packages/
+function*.zip

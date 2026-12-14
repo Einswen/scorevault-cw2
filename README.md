@@ -39,8 +39,9 @@ Azure DevOps Pipeline (GitHub) → build → deploy static site
 ## Status
 
 - [x] Requirements reviewed (`COM682_CW2_要求/`)
-- [x] Front end, SQL schema, Functions, pipeline drafted
-- [ ] Azure resources provisioned
-- [ ] Logic Apps CRUD verified end-to-end
-- [ ] CI/CD green
-- [ ] Video recorded
+- [x] Azure resources provisioned (Azure for Students, `rg-scorevault-cw2`)
+- [x] Logic Apps CRUD verified end-to-end (raa/cia/ria/uia/dia/vup)
+- [x] Azure Functions (stats + translate) deployed and verified (Python v1 model)
+- [x] CI/CD pipeline green in Azure DevOps (`bowenlai-scorevault/ScoreVault`, build 4 succeeded)
+- [x] Front end live at https://stscorevaultb01089110.z55.web.core.windows.net/
+- [ ] Video recorded and submitted

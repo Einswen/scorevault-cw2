@@ -22,7 +22,13 @@
       <option>Ukulele</option><option>Flute</option><option>Other</option>
     </select>
     <button id="btn-new" class="primary">+ New score</button>
+    <button id="btn-stats" type="button">Stats (Function)</button>
     <span id="status" class="status"></span>
+  </section>
+
+  <section id="stats-card" class="card hidden">
+    <h2>Library statistics — Azure Function</h2>
+    <pre id="stats-out" class="stats-out"></pre>
   </section>
 
   <!-- Create / edit form -->
@@ -51,8 +57,10 @@
       </div>
       <div class="actions">
         <button type="submit" class="primary">Save</button>
+        <button type="button" id="btn-translate">Translate description (AI Translator)</button>
         <button type="button" id="btn-cancel">Cancel</button>
       </div>
+      <p id="translate-out" class="empty hidden"></p>
     </form>
   </section>
 
