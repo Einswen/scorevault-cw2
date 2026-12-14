@@ -50,7 +50,11 @@ function rowTemplate(s) {
 async function load() {
   try {
     const data = await request(API.raa);
-    const rows = (data && (data.value || data.items || data)) || [];
+    let rows = (data && (data.value || data.items || data)) || [];
+    const q = $("#search").value.trim().toLowerCase();
+    const inst = $("#filter-instrument").value;
+    if (q) rows = rows.filter((s) => ((s.title || "") + " " + (s.composer || "")).toLowerCase().includes(q));
+    if (inst) rows = rows.filter((s) => s.instrument === inst);
     $("#rows").innerHTML = rows.map(rowTemplate).join("");
     $("#empty").classList.toggle("hidden", rows.length > 0);
     setStatus(rows.length + " score(s) loaded");
