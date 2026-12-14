@@ -37,18 +37,3 @@ steps:
       ArtifactName: "scorevault-site"
     displayName: "Publish site artifact"
 
-  # Bonus (not required by the brief): deploy the artifact to the Blob static website.
-  # Requires an Azure service connection named 'scorevault-azure' and storage account name variable.
-  - task: AzureCLI@2
-    inputs:
-      azureSubscription: "scorevault-azure"
-      scriptType: bash
-      scriptLocation: inlineScript
-      inlineScript: |
-        az storage blob upload-batch \
-          --account-name "$(STORAGE_ACCOUNT)" \
-          --destination '$web' \
-          --source "$(Build.ArtifactStagingDirectory)/site" \
-          --overwrite
-    displayName: "Deploy to Blob static website"
-    condition: and(succeeded(), ne(variables['STORAGE_ACCOUNT'], ''))
