@@ -1,181 +1,41 @@
-"""Deploy ScoreVault Logic Apps (SQL CRUD) and print trigger URLs."""
+"""Apply the six checked-in definitions to existing Logic Apps. Preserve connector bindings."""
 import json
-import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urlsplit, unquote
 
-SUB = "642e12fa-d44c-452e-9778-c1444cb1b2ae"
-RG = "rg-scorevault-cw2"
-LOC = "switzerlandnorth"
-SQL_CONN = {
-    "connectionId": f"/subscriptions/{SUB}/resourceGroups/{RG}/providers/Microsoft.Web/connections/scorevault-sql",
-    "connectionName": "scorevault-sql",
-    "id": f"/subscriptions/{SUB}/providers/Microsoft.Web/locations/{LOC}/managedApis/sql",
-}
-BLOB_CONN = {
-    "connectionId": f"/subscriptions/{SUB}/resourceGroups/{RG}/providers/Microsoft.Web/connections/scorevault-blob",
-    "connectionName": "scorevault-blob",
-    "id": f"/subscriptions/{SUB}/providers/Microsoft.Web/locations/{LOC}/managedApis/azureblob",
-}
-
-SCHEMA = "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#"
-TABLE = "dbo.scores"
+from cloud import Cloud, LOCAL
+from workflows import DIR, definitions
 
 
-def base(trigger_inputs, actions):
-    return {
-        "location": LOC,
-        "properties": {
-            "state": "Enabled",
-            "definition": {
-                "$schema": SCHEMA,
-                "contentVersion": "1.0.0.0",
-                "parameters": {"$connections": {"type": "Object", "defaultValue": {}}},
-                "triggers": {"manual": {"type": "Request", "kind": "Http", "inputs": trigger_inputs}},
-                "actions": actions,
-            },
-            "parameters": {"$connections": {"value": {
-                "scorevault-sql": SQL_CONN,
-                "scorevault-blob": BLOB_CONN,
-            }}},
-        },
-    }
+def verify():
+    for key, item in definitions().items():
+        assert json.loads((DIR / (key + '.json')).read_text()) == item, key + ' export is stale'
+        assert 'sig=' not in json.dumps(item) and 'subscriptions/' not in json.dumps(item)
+    print('Verified all six definitions against source.')
 
 
-TABLE_PATH = "/datasets/default/tables/@{encodeURIComponent(encodeURIComponent('dbo.scores'))}/items"
-ROW_PATH = TABLE_PATH + "/@{encodeURIComponent(encodeURIComponent(string(triggerOutputs()?['queries']?['id'])))}"
+def publish(cloud, key):
+    old = cloud.workflow(key)
+    saved = {k: old['properties'][k] for k in ('definition', 'parameters', 'state')}
+    before = {'location': old['location'], 'properties': saved}
+    if 'manual' in saved['definition']['triggers']:
+        (LOCAL / ('prior-' + key + '.json')).write_text(json.dumps(before, indent=2))
+    item = definitions()[key]
+    if item != saved['definition']:
+        cloud.workflow(key, method='PUT', data={'location': old['location'],
+                       'properties': {**saved, 'definition': item}})
+    actual = cloud.workflow(key)['properties']
+    assert actual['state'] == 'Enabled' and actual['definition'] == item, key
+    url = urlsplit(cloud.callback(key))
+    assert 'sig=' in url.query and '/triggers/library/' in url.path
+    print(key, url.hostname, unquote(url.path).split('/paths/invoke')[-1], 'verified', flush=True)
 
-response_ok = lambda body, code=200: {
-    "type": "Response", "kind": "Http",
-    "inputs": {"statusCode": code, "body": body, "headers": {"Content-Type": "application/json"}},
-    "runAfter": {},
-}
 
-# ---------- RIA: GET /scores?id= ----------
-ria = base(
-    {"method": "GET", "schema": {}},
-    {
-        "Get_rows": {
-            "type": "ApiConnection",
-            "inputs": {
-                "host": {"connection": {"name": "@parameters('$connections')['scorevault-sql']['connectionId']"}},
-                "method": "get",
-                "path": TABLE_PATH,
-                "queries": {"$filter": "id eq @{triggerOutputs()?['queries']?['id']}", "$top": 1},
-            },
-            "runAfter": {},
-        },
-        "Has_result": {
-            "type": "If",
-            "expression": {"equals": ["@empty(body('Get_rows')?['value'])", False]},
-            "actions": {"Return_row": {"type": "Response", "kind": "Http",
-                "inputs": {"statusCode": 200, "body": "@first(body('Get_rows')?['value'])",
-                           "headers": {"Content-Type": "application/json"}}, "runAfter": {}}},
-            "else": {"actions": {"NotFound": {"type": "Response", "kind": "Http",
-                "inputs": {"statusCode": 404, "body": {"error": "not found"},
-                           "headers": {"Content-Type": "application/json"}}, "runAfter": {}}}},
-            "runAfter": {"Get_rows": ["Succeeded"]},
-        },
-    },
-)
-
-# ---------- UIA: PUT /scores?id= ----------
-uia = base(
-    {"method": "PUT", "schema": {"type": "object"}},
-    {
-        "Update_row": {
-            "type": "ApiConnection",
-            "inputs": {
-                "host": {"connection": {"name": "@parameters('$connections')['scorevault-sql']['connectionId']"}},
-                "method": "patch",
-                "path": ROW_PATH,
-                "body": {
-                    "title": "@{triggerBody()?['title']}",
-                    "composer": "@{triggerBody()?['composer']}",
-                    "instrument": "@{triggerBody()?['instrument']}",
-                    "genre": "@{triggerBody()?['genre']}",
-                    "difficulty": "@{triggerBody()?['difficulty']}",
-                    "key_signature": "@{triggerBody()?['key_signature']}",
-                    "license_type": "@{triggerBody()?['license_type']}",
-                    "description": "@{triggerBody()?['description']}",
-                },
-            },
-            "runAfter": {},
-        },
-        "Response": response_ok({"ok": True}),
-    },
-)
-
-# ---------- DIA: DELETE /scores?id= ----------
-dia = base(
-    {"method": "DELETE", "schema": {}},
-    {
-        "Delete_row": {
-            "type": "ApiConnection",
-            "inputs": {
-                "host": {"connection": {"name": "@parameters('$connections')['scorevault-sql']['connectionId']"}},
-                "method": "delete",
-                "path": ROW_PATH,
-            },
-            "runAfter": {},
-        },
-        "Response": {"type": "Response", "kind": "Http",
-                     "inputs": {"statusCode": 204}, "runAfter": {"Delete_row": ["Succeeded"]}},
-    },
-)
-
-# ---------- CIA: POST /scores ----------
-cia = base(
-    {"method": "POST", "schema": {"type": "object"}},
-    {
-        "Insert_row": {
-            "type": "ApiConnection",
-            "inputs": {
-                "host": {"connection": {"name": "@parameters('$connections')['scorevault-sql']['connectionId']"}},
-                "method": "post",
-                "path": TABLE_PATH,
-                "body": {
-                    "title": "@{triggerBody()?['title']}",
-                    "composer": "@{triggerBody()?['composer']}",
-                    "instrument": "@{triggerBody()?['instrument']}",
-                    "genre": "@{triggerBody()?['genre']}",
-                    "difficulty": "@{triggerBody()?['difficulty']}",
-                    "key_signature": "@{triggerBody()?['key_signature']}",
-                    "license_type": "@{triggerBody()?['license_type']}",
-                    "description": "@{triggerBody()?['description']}",
-                    "status": "READY",
-                },
-            },
-            "runAfter": {},
-        },
-        "Response": {"type": "Response", "kind": "Http",
-                     "inputs": {"statusCode": 201,
-                                "body": {"id": "@{body('Insert_row')?['id']}",
-                                         "title": "@{body('Insert_row')?['title']}"},
-                                "headers": {"Content-Type": "application/json"}},
-                     "runAfter": {"Insert_row": ["Succeeded"]}},
-    },
-)
-
-workflows = {"raa": None, "ria": ria, "uia": uia, "dia": dia, "cia": cia}
-urls = {}
-for name, wf in workflows.items():
-    if name == "raa":
-        continue
-    path = f"/tmp/wf_{name}.json"
-    json.dump(wf, open(path, "w"))
-    subprocess.run([
-        "az", "rest", "--method", "put", "--url",
-        f"https://management.azure.com/subscriptions/{SUB}/resourceGroups/{RG}"
-        f"/providers/Microsoft.Logic/workflows/scorevault-{name}?api-version=2019-05-01",
-        "--body", "@" + path, "-o", "none",
-    ], check=True)
-    out = subprocess.run([
-        "az", "rest", "--method", "post", "--url",
-        f"https://management.azure.com/subscriptions/{SUB}/resourceGroups/{RG}"
-        f"/providers/Microsoft.Logic/workflows/scorevault-{name}/triggers/manual/listCallbackUrl?api-version=2016-06-01",
-    ], capture_output=True, text=True, check=True).stdout
-    urls[name] = json.loads(out)["value"]
-    print(name, "->", urls[name][:80], "...")
-
-json.dump(urls, open("frontend/api.json", "w"), indent=1)
-print("saved frontend/api.json")
+if __name__ == '__main__':
+    verify()
+    if '--apply' in sys.argv:
+        LOCAL.mkdir(mode=0o700, exist_ok=True)
+        cloud = Cloud()
+        with ThreadPoolExecutor(4) as pool:
+            list(pool.map(lambda key: publish(cloud, key), definitions()))

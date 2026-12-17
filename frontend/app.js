@@ -1,194 +1,368 @@
-/* ScoreVault front end — talks to the deployed Logic Apps endpoints.
- * Endpoint URLs are generated into config.js after deployment.
- */
-const API = window.SCOREVAULT_API || {};
-
-const $ = (s) => document.querySelector(s);
-let editingId = null;
-
-function setStatus(msg, ok = true) {
-  const el = $("#status");
-  el.textContent = msg;
-  el.style.color = ok ? "#0a7d33" : "#b00020";
+"use strict";
+const API = window.SCOREVAULT_API.origin;
+const $ = s => document.querySelector(s);
+const form = $("#score-form");
+const fields = form.elements;
+const esc = value => String(value ?? "").replace(/[&<>"']/g,
+  c => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"})[c]);
+const labels = {ORIGINAL:"Original", PUBLIC_DOMAIN:"Public domain", LICENSED:"Licensed",
+  CLASSROOM_ONLY:"Classroom copy", PRIVATE:"Teacher only", PUBLIC:"Everyone"};
+const log = [];
+let rows = [], current = null, editing = null, key = "", detailVersion = 0, listVersion = 0, saving = false;
+function status(text = "", error = false) {
+  $("#status").textContent = text;
+  $("#status").classList.toggle("error", error);
 }
 
-async function request(url, opts = {}) {
-  const res = await fetch(url, {
-    headers: { "Content-Type": "application/json" },
-    ...opts,
-  });
-  if (!res.ok) {
-    let msg = res.status + " " + res.statusText;
-    try { msg += " — " + (await res.text()).slice(0, 200); } catch (e) {}
-    throw new Error(msg);
+async function request(path, method = "GET", data, token = key) {
+  const headers = {};
+  if (data) headers["Content-Type"] = "application/json";
+  if (token) headers.Authorization = "Bearer " + token;
+  const start = performance.now();
+  const event = {url: API + "/api/" + path, method};
+  try {
+    const res = await fetch(event.url, {method, headers, cache:"no-store",
+      body: data && JSON.stringify(data), signal: AbortSignal.timeout(95000)});
+    event.code = res.status;
+    const out = res.status === 204 ? {} : await res.json().catch(() => null);
+    if (out?.trace) event.trace = out.trace;
+    if (!res.ok || !out) {
+      const failure = new Error(`${res.status} · ${out?.error || "Service unavailable. Try refreshing."}`);
+      failure.code = res.status;
+      throw failure;
+    }
+    return out;
+  } catch (err) {
+    if (err.code && err instanceof Error && !(err instanceof DOMException)) throw err;
+    throw new Error("Cannot reach the service. Refresh before retrying.");
+  } finally {
+    event.ms = Math.round(performance.now() - start);
+    log.unshift(event);
+    log.length = Math.min(log.length, 30);
   }
-  if (res.status === 204) return null;
-  const text = await res.text();
-  return text ? JSON.parse(text) : null;
-}
-
-function escapeHtml(s) {
-  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
 function rowTemplate(s) {
-  return `<tr data-id="${s.id}">
-    <td>${escapeHtml(s.title)}</td>
-    <td>${escapeHtml(s.composer)}</td>
-    <td>${escapeHtml(s.instrument || "")}</td>
-    <td>${s.difficulty ?? ""}</td>
-    <td><span class="tag ${s.license_type}">${s.license_type}</span></td>
-    <td>${escapeHtml(s.score_file_name || "—")}</td>
-    <td class="row-actions">
-      <button data-act="view" title="View">👁</button>
-      <button data-act="edit" title="Edit">✎</button>
-      <button data-act="del" title="Delete">🗑</button>
-    </td>
+  const files = [s.score_verified && "Score", s.video_verified && "Video"].filter(Boolean);
+  return `<tr data-id="${Number(s.id)}" class="${current?.id === s.id ? "selected" : ""}">
+    <td><button data-act="view" aria-pressed="${current?.id === s.id}">${esc(s.title)}</button><small>${esc(s.composer)}</small></td>
+    <td>${esc(s.instrument)}</td><td>${Number(s.difficulty) || "–"}</td>
+    <td>${s.status !== "READY" ? esc(s.status) : files.join(" + ") || "–"}</td>
   </tr>`;
 }
+function renderList() {
+  const q = $("#search").value.trim().toLowerCase();
+  const instrument = $("#filter-instrument").value;
+  const visible = rows.filter(s => (!instrument || s.instrument === instrument) &&
+    [s.title, s.composer, s.description].join(" ").toLowerCase().includes(q));
+  $("#rows").innerHTML = visible.map(rowTemplate).join("");
+  $("#count").textContent = visible.length + (visible.length === 1 ? " score" : " scores");
+  $("#empty").hidden = !!visible.length;
+  $("#empty").textContent = rows.length ? "No matching scores. Try another title or instrument." : "No scores yet.";
+}
+function setMode() {
+  $("#mode").textContent = key ? "Teacher view" : "Reader view";
+  $("#btn-new").hidden = !key;
+  $("#btn-role").textContent = key ? "Switch to reader" : "Teacher sign in";
+}
+function resetDetail() {
+  detailVersion++;
+  current = null;
+  $("#detail").innerHTML = '<p class="quiet">Select a title to see its practice notes and files.</p>';
+}
 
-async function load() {
+async function load(selected, notice = "") {
+  const version = ++listVersion;
+  const token = key;
+  status("Loading library…");
   try {
-    const data = await request(API.raa);
-    let rows = (data && (data.value || data.items || data)) || [];
-    const q = $("#search").value.trim().toLowerCase();
-    const inst = $("#filter-instrument").value;
-    if (q) rows = rows.filter((s) => ((s.title || "") + " " + (s.composer || "")).toLowerCase().includes(q));
-    if (inst) rows = rows.filter((s) => s.instrument === inst);
-    $("#rows").innerHTML = rows.map(rowTemplate).join("");
-    $("#empty").classList.toggle("hidden", rows.length > 0);
-    setStatus(rows.length + " score(s) loaded");
-  } catch (e) {
-    setStatus("Load failed: " + e.message, false);
+    const data = await request("scores");
+    if (version !== listVersion || key !== token) return;
+    if (!Array.isArray(data.value) || data.teacher !== !!token) throw new Error("Cannot verify access. Sign in again.");
+    rows = data.value;
+    const inst = $("#filter-instrument");
+    const previous = inst.value;
+    const values = [...new Set(rows.map(s => s.instrument).filter(Boolean))].sort();
+    inst.replaceChildren(new Option("All instruments", ""), ...values.map(v => new Option(v, v)));
+    if (values.includes(previous)) inst.value = previous;
+    resetDetail();
+    renderList();
+    const id = selected || rows.find(s => s.score_verified)?.id || rows.find(s => s.description)?.id || rows[0]?.id;
+    if (id) await view(id, false);
+    if (version === listVersion && !$("#status").classList.contains("error")) status(notice);
+  } catch (err) {
+    if (version === listVersion) status([notice, err.message].filter(Boolean).join(" "), true);
   }
 }
 
-function openForm(score) {
-  editingId = score ? score.id : null;
-  $("#form-title").textContent = score ? "Edit score #" + score.id : "New score";
-  $("#f-id").value = score ? score.id : "";
-  $("#f-title").value = score ? score.title : "";
-  $("#f-composer").value = score ? score.composer : "";
-  $("#f-instrument").value = score ? score.instrument || "Piano" : "Piano";
-  $("#f-genre").value = score ? score.genre || "" : "";
-  $("#f-difficulty").value = score && score.difficulty ? score.difficulty : "";
-  $("#f-key").value = score ? score.key_signature || "" : "";
-  $("#f-license").value = score ? score.license_type : "LICENSED";
-  $("#f-description").value = score ? score.description || "" : "";
-  $("#form-card").classList.remove("hidden");
-  window.scrollTo({ top: 0, behavior: "smooth" });
+function media(s, kind) {
+  const name = s[kind + "_file_name"];
+  if (!name) return "";
+  const verified = s[kind + "_verified"];
+  const access = s[kind + "_access"];
+  const title = kind === "score" ? "Open score" : "Play demo";
+  const rights = kind === "score" ? s.license_type : s.video_license;
+  const evidence = s[kind + "_evidence"];
+  return `<section class="file">
+    <strong>${esc(name)}</strong>
+    <small>${esc(labels[rights] || "Unverified")} · ${esc(labels[access] || "Teacher only")}</small>
+    ${evidence ? `<small>${esc(evidence)}</small>` : ""}
+    ${verified ? `<button class="outline" data-file="${kind}">${title}</button>` : '<small>Legacy sample · file unavailable</small>'}
+  </section>`;
 }
 
-function readFileAsBase64(file) {
+async function view(id, moveFocus = true) {
+  const version = ++detailVersion;
+  const detail = $("#detail");
+  current = null;
+  detail.innerHTML = "<p>Opening score…</p>";
+  status();
+  try {
+    const s = await request("scores/" + id);
+    if (version !== detailVersion) return;
+    current = s;
+    renderList();
+    const ready = s.status === "READY";
+    detail.innerHTML = `<div class="head"><span class="eyebrow">Score ${Number(s.id)}</span>
+      ${key ? `<div class="controls">${ready ? '<button data-act="edit">Edit</button>' : ""}<button data-act="del">Delete</button></div>` : ""}</div>
+      <h2>${esc(s.title)}</h2><p class="composer">${esc(s.composer)}</p>
+      <p class="meta">${[s.instrument,s.genre,s.key_signature,s.difficulty && "Level "+s.difficulty].filter(Boolean).map(esc).join(" · ")}</p>
+      ${ready ? `<p class="notes">${esc(s.description || "No practice notes yet.")}</p>
+        <div class="controls translate">
+          <select id="language" aria-label="Translation language"><option value="zh-Hans">简体中文</option><option value="fr">Français</option><option value="es">Español</option><option value="en">English</option></select>
+          <button data-act="translate">Translate ${s.description ? "notes" : "title"}</button>
+        </div><div role="status" id="translation"></div>
+        ${media(s,"score") || "<p class='quiet'>Catalogue entry only</p>"}${media(s,"video")}`
+        : "<p>Unfinished operation. Review the activity before cleanup.</p>"}
+      <div role="status" class="error" id="file-error"></div>`;
+    if (moveFocus && matchMedia("(max-width: 850px)").matches) {
+      detail.focus({preventScroll:true});
+      detail.scrollIntoView({block:"start"});
+    }
+  } catch (err) {
+    if (version !== detailVersion) return;
+    resetDetail();
+    renderList();
+    status(err.message, true);
+  }
+}
+
+function openForm(s) {
+  editing = s;
+  form.reset();
+  $("#form-title").textContent = s ? "Edit score " + s.id : "New score";
+  $("#file-label").hidden = !!s;
+  $("#f-file").required = !s;
+  $("#video-label").hidden = !!s?.video_file_name;
+  $("#form-card .error").textContent = "";
+  $("#save-info").textContent = s ? "Existing files stay attached." : "Choose an audience for each file.";
+  if (s) {
+    for (const field of form.elements) {
+      if (field.name && s[field.name] != null) field.value = s[field.name];
+    }
+    if (s.license_type === "CLASSROOM_ONLY") fields.license_type.value = "LICENSED";
+  }
+  fields.score_evidence.required = !s || !!s.score_file_name;
+  videoOptions();
+  $("#form-card").showModal();
+}
+
+function videoOptions() {
+  const required = !!(editing?.video_file_name || $("#f-video").files.length);
+  $("#video-rights").hidden = !required;
+  fields.video_evidence.required = required;
+}
+
+async function fileData(file, max) {
+  if (!file || !file.size || file.size > max * 1024 ** 2) throw new Error(`Choose a non-empty file up to ${max} MiB.`);
   return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result).slice(String(r.result).indexOf(",") + 1));
-    r.onerror = reject;
-    r.readAsDataURL(file);
+    const reader = new FileReader();
+    reader.onload = () => resolve({file_name:file.name, file_content:reader.result.split(",")[1]});
+    reader.onerror = () => reject(new Error("Cannot read that file."));
+    reader.readAsDataURL(file);
   });
 }
 
-async function save(e) {
-  e.preventDefault();
-  const payload = {
-    title: $("#f-title").value.trim(),
-    composer: $("#f-composer").value.trim(),
-    instrument: $("#f-instrument").value,
-    genre: $("#f-genre").value.trim() || null,
-    difficulty: $("#f-difficulty").value ? Number($("#f-difficulty").value) : null,
-    key_signature: $("#f-key").value.trim() || null,
-    license_type: $("#f-license").value,
-    description: $("#f-description").value.trim() || null,
-  };
-  const file = $("#f-file").files[0];
-  if (file) {
-    payload.file_name = file.name;
-    payload.file_content = await readFileAsBase64(file);
-  }
+async function save(event) {
+  event.preventDefault();
+  if (saving) return;
+  const error = $("#form-card .error");
+  const data = Object.fromEntries([...new FormData(form)].map(([name, value]) => [name, value.trim()]));
+  data.difficulty = data.difficulty ? Number(data.difficulty) : null;
+  const video = $("#f-video").files[0];
+  const score = $("#f-file").files[0];
+  error.textContent = "";
+  saving = true;
+  $("#submit").disabled = true;
+  $("#form-card [data-close]").disabled = true;
+  let id;
   try {
-    if (editingId) {
-      await request(API.uia + "&id=" + editingId, { method: "PUT", body: JSON.stringify(payload) });
-      setStatus("Updated score #" + editingId);
-    } else {
-      const created = await request(API.cia, { method: "POST", body: JSON.stringify(payload) });
-      const id = created && created.id;
-      setStatus("Created score #" + id);
-      const vid = $("#f-video").files[0];
-      if (id && vid) {
-        const content = await readFileAsBase64(vid);
-        await request(API.vup + "&id=" + id, { method: "POST", body: JSON.stringify({ file_name: vid.name, file_content: content }) });
-        setStatus("Created score #" + id + " with demo video");
-      }
+    const attachment = video && await fileData(video, 12);
+    if (!editing) Object.assign(data, await fileData(score, 6));
+    $("#save-info").textContent = "Saving score…";
+    const result = editing ? await request("scores/" + editing.id, "PUT", data) : await request("scores","POST",data);
+    id = result.id;
+    if (attachment) {
+      $("#save-info").textContent = "Attaching video…";
+      await request(`scores/${id}/video`,"POST",{...attachment,video_access:data.video_access,
+        video_license:data.video_license,video_evidence:data.video_evidence});
     }
-    $("#form-card").classList.add("hidden");
-    await load();
+    $("#form-card").close();
+    $("#search").value = $("#filter-instrument").value = "";
+    await load(id, `${editing ? "Updated" : "Created"} score ${id}.`);
   } catch (err) {
-    setStatus("Save failed: " + err.message, false);
+    if (id) {
+      $("#form-card").close();
+      await load(id);
+      status(`Score ${id} saved. Video was not confirmed. Refresh and use Edit to retry. ${err.message}`, true);
+    } else error.textContent = err.message;
+  } finally {
+    saving = false;
+    $("#submit").disabled = $("#form-card [data-close]").disabled = false;
+    $("#save-info").textContent = "";
   }
 }
 
-async function onAction(e) {
-  const btn = e.target.closest("button[data-act]");
-  if (!btn) return;
-  const id = btn.closest("tr").dataset.id;
-  const act = btn.dataset.act;
+function panel(title, html) {
+  $("#panel-title").textContent = title;
+  $("#panel-body").innerHTML = html;
+  $("#panel").showModal();
+}
+function activity() {
+  const entries = log.map(e => `<li><b>${esc(e.method)} · ${e.code || "Offline"}${e.trace ? " · "+esc(e.trace.operation) : ""}</b>
+    <span>${e.ms} ms</span><code>${esc(e.url)}</code>
+    ${e.trace ? `<code>${esc(e.trace.uri)}</code>${e.trace.run ? `<small>Run ${esc(e.trace.run)}</small>` : ""}` : ""}</li>`);
+  panel("API activity", `<p class="quiet">This tab only. Credentials and query strings are omitted.</p><ol class="events">${entries.join("")}</ol>`);
+}
+async function insights() {
+  panel("Library insights", "<p>Counting published scores…</p>");
+  const body = $("#panel-body");
+  const loading = body.firstChild;
   try {
-    if (act === "del") {
-      if (!confirm("Delete score #" + id + "?")) return;
-      await request(API.dia + "&id=" + id, { method: "DELETE" });
-      setStatus("Deleted #" + id);
-      await load();
-    } else {
-      const s = await request(API.ria + "&id=" + id);
-      openForm(act === "edit" ? s : { ...s, id: s.id });
-      if (act === "view") $("#form-title").textContent = "View score #" + id;
-    }
-  } catch (err) {
-    setStatus("Action failed: " + err.message, false);
-  }
+    const stats = await request("stats");
+    if (body.firstChild !== loading) return;
+    const bars = Object.entries(stats.by_instrument).map(([name, count]) =>
+      `<div class="bar"><span>${esc(name)}</span><progress value="${Number(count)}" max="${Number(stats.total)}"></progress><b>${Number(count)}</b></div>`).join("");
+    body.innerHTML = `<p>${Number(stats.total)} published · ${Number(stats.public_scores)} open scores · ${Number(stats.with_demo)} with demos</p>
+      <h3>By instrument</h3>${bars}<h3>By rights basis</h3>
+      ${Object.entries(stats.by_license).map(([k,v])=>`<p>${esc(labels[k] || k)} · ${Number(v)}</p>`).join("")}
+      <small>Azure Functions · live catalogue</small>`;
+  } catch (err) { if (body.firstChild === loading) body.textContent = err.message; }
 }
 
-document.addEventListener("DOMContentLoaded", () => {
-  $("#btn-new").addEventListener("click", () => openForm(null));
-  $("#btn-cancel").addEventListener("click", () => $("#form-card").classList.add("hidden"));
-  $("#btn-stats").addEventListener("click", showStats);
-  $("#btn-translate").addEventListener("click", translateDescription);
-  $("#score-form").addEventListener("submit", save);
-  $("#rows").addEventListener("click", onAction);
-  $("#search").addEventListener("input", () => load());
-  $("#filter-instrument").addEventListener("change", () => load());
-  load();
-});
-
-async function showStats() {
-  const base = (API.functions || "").replace(/\/$/, "");
-  try {
-    const data = await request(base + "/api/stats");
-    $("#stats-out").textContent = JSON.stringify(data, null, 2);
-    $("#stats-card").classList.remove("hidden");
-    setStatus("Statistics loaded from Azure Function");
-  } catch (err) {
-    setStatus("Stats failed: " + err.message, false);
-  }
-}
-
-async function translateDescription() {
-  const base = (API.functions || "").replace(/\/$/, "");
-  const text = ($("#f-description").value || $("#f-title").value || "").trim();
-  if (!text) {
-    setStatus("Enter a description or title first", false);
+async function detailAction(event) {
+  const btn = event.target.closest("button");
+  const s = current;
+  if (!s || !btn) return;
+  const kind = btn.dataset.file;
+  const action = btn.dataset.act;
+  if (action === "edit") return openForm(s);
+  if (action === "del") {
+    $("#remove-copy").textContent = `Remove “${s.title}” and its attached files from the library? This cannot be undone here.`;
+    $("#remove .error").textContent = "";
+    $("#remove").showModal();
     return;
   }
+  const out = action === "translate" ? $("#translation") : $("#file-error");
+  out.textContent = "Working…";
+  btn.disabled = true;
   try {
-    const data = await request(base + "/api/translate", {
-      method: "POST",
-      body: JSON.stringify({ text, to: "zh-Hans" }),
-    });
-    const out = $("#translate-out");
-    out.textContent = "Translation: " + data.translated;
-    out.classList.remove("hidden");
-    setStatus("Translated with Azure AI Translator");
-  } catch (err) {
-    setStatus("Translate failed: " + err.message, false);
-  }
+    if (action === "translate") {
+      const to = $("#language").value;
+      const data = await request("translate","POST",{id:s.id,to});
+      if ($("#language")?.value === to) out.textContent = data.translated + " · Azure AI Translator";
+    } else if (kind) {
+      const file = await request(`scores/${s.id}/${kind}`);
+      if (s !== current) return;
+      const url = new URL(file.url);
+      if (url.origin !== "https://stscorevaultb01089110.blob.core.windows.net" || !url.pathname.startsWith("/library/")) throw new Error("Unexpected storage location.");
+      out.textContent = "";
+      const name = s[kind + "_file_name"];
+      const media = kind === "video" ? '<video controls playsinline autoplay></video>' :
+        /\.pdf$/i.test(name) ? '<iframe title="Sheet music"></iframe>' :
+        /\.(png|jpe?g)$/i.test(name) ? '<img alt="Sheet music">' : "";
+      panel(name, `${media}<p><a target="_blank" rel="noopener noreferrer">Open file</a> · ${Number(file.bytes).toLocaleString()} bytes</p>
+        <small>Read-only link · expires ${esc(new Date(file.expires).toLocaleTimeString())}</small>`);
+      $("#panel-body a").href = url.href;
+      if (media) $("#panel-body").firstElementChild.src = url.href;
+    }
+  } catch (err) { out.textContent = err.message; }
+  finally { btn.disabled = false; }
 }
+
+async function removeCurrent() {
+  const id = current.id;
+  const btn = $("#confirm-delete");
+  btn.disabled = true;
+  $("#remove [data-close]").disabled = true;
+  try {
+    await request("scores/" + id, "DELETE");
+    $("#remove").close();
+    resetDetail();
+    rows = rows.filter(s => s.id !== id);
+    renderList();
+    let notice = `Deleted score ${id}.`;
+    try {
+      await request("scores/" + id);
+      notice = "Deletion returned success but the record is still visible. Refresh the catalogue.";
+    } catch (err) { notice += err.code === 404 ? " Read-back returned 404." : " Read-back could not be verified."; }
+    await load(null, notice);
+  } catch (err) { $("#remove .error").textContent = err.message; }
+  finally { btn.disabled = $("#remove [data-close]").disabled = false; }
+}
+
+$("#login-form").onsubmit = async e => {
+  e.preventDefault();
+  const candidate = $("#key").value.trim();
+  const button = $("#login .primary");
+  button.disabled = true;
+  try {
+    const data = await request("scores","GET",null,candidate);
+    if (!data.teacher || !candidate) throw new Error("Teacher access was not granted.");
+    key = candidate;
+    $("#login").close();
+    setMode();
+    await load(current?.id);
+  } catch (err) { $("#login .error").textContent = err.message; }
+  finally { button.disabled = false; }
+};
+$("#btn-role").onclick = () => {
+  if (!key) {
+    $("#login .error").textContent = "";
+    $("#login").showModal();
+    return;
+  }
+  const id = current?.id;
+  key = "";
+  form.reset();
+  editing = null;
+  resetDetail();
+  rows = [];
+  renderList();
+  setMode();
+  load(id);
+};
+$("#login").onclose = () => { $("#key").value = ""; };
+$("#panel").onclose = () => $("#panel-body").replaceChildren();
+document.querySelectorAll("[data-close]").forEach(btn => btn.onclick = () => btn.closest("dialog").close());
+$("#form-card").oncancel = e => { if (saving) e.preventDefault(); };
+$("#remove").oncancel = e => { if ($("#confirm-delete").disabled) e.preventDefault(); };
+$("#btn-new").onclick = () => openForm(null);
+$("#btn-refresh").onclick = () => load(current?.id);
+$("#btn-log").onclick = activity;
+$("#btn-stats").onclick = insights;
+$("#confirm-delete").onclick = removeCurrent;
+$("#f-video").onchange = videoOptions;
+$("#f-file").onchange = () => {
+  if (!fields.title.value && $("#f-file").files[0]) fields.title.value = $("#f-file").files[0].name.replace(/\.[^.]+$/, "").replace(/[-_]/g, " ");
+};
+$("#search").oninput = $("#filter-instrument").onchange = renderList;
+$("#rows").onclick = e => {
+  const row = e.target.closest("tr[data-id]");
+  if (row) view(row.dataset.id);
+};
+$("#detail").onclick = detailAction;
+$("#detail").onchange = e => { if (e.target.id === "language") $("#translation").textContent = ""; };
+form.onsubmit = save;
+setMode();
+load();

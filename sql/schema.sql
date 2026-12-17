@@ -1,29 +1,34 @@
--- ScoreVault — Azure SQL schema (COM682 CW2)
--- Run against the ScoreVault database after creation.
-
-IF OBJECT_ID('dbo.scores', 'U') IS NOT NULL DROP TABLE dbo.scores;
+-- Only initialise an empty database. Never drop a table on resume.
+IF OBJECT_ID('dbo.scores', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.scores (
+        id INT IDENTITY(1,1) PRIMARY KEY,
+        title NVARCHAR(200) NOT NULL CHECK (LEN(LTRIM(title)) > 0),
+        composer NVARCHAR(200) NOT NULL CHECK (LEN(LTRIM(composer)) > 0),
+        instrument NVARCHAR(100), genre NVARCHAR(100), key_signature NVARCHAR(20),
+        difficulty INT CHECK (difficulty BETWEEN 1 AND 5),
+        description NVARCHAR(1000),
+        license_type NVARCHAR(20) NOT NULL CHECK (license_type IN ('ORIGINAL','PUBLIC_DOMAIN','LICENSED','CLASSROOM_ONLY')),
+        score_access VARCHAR(10) NOT NULL DEFAULT 'PRIVATE' CHECK (score_access IN ('PUBLIC','PRIVATE')),
+        score_evidence NVARCHAR(200),
+        score_file_name NVARCHAR(255), score_blob_path NVARCHAR(500),
+        score_sha256 CHAR(64), score_bytes INT,
+        video_license NVARCHAR(20) CHECK (video_license IN ('ORIGINAL','PUBLIC_DOMAIN','LICENSED')),
+        video_access VARCHAR(10) NOT NULL DEFAULT 'PRIVATE' CHECK (video_access IN ('PUBLIC','PRIVATE')),
+        video_evidence NVARCHAR(200),
+        video_file_name NVARCHAR(255), video_blob_path NVARCHAR(500),
+        video_sha256 CHAR(64), video_bytes INT,
+        status VARCHAR(20) NOT NULL DEFAULT 'READY' CHECK (status IN ('UPLOAD_PENDING','READY','DELETE_PENDING','FAILED')),
+        created_at DATETIME2(6) NOT NULL DEFAULT SYSUTCDATETIME(),
+        updated_at DATETIME2(6) NOT NULL DEFAULT SYSUTCDATETIME(),
+        CHECK (score_access <> 'PUBLIC' OR (NULLIF(TRIM(score_evidence),'') IS NOT NULL AND license_type <> 'CLASSROOM_ONLY')),
+        CHECK (video_access <> 'PUBLIC' OR (NULLIF(TRIM(video_evidence),'') IS NOT NULL AND video_license IS NOT NULL))
+    );
+    CREATE INDEX ix_catalogue ON dbo.scores(status,id DESC) INCLUDE(instrument,difficulty,license_type);
+    CREATE UNIQUE INDEX uq_score_path ON dbo.scores(score_blob_path) WHERE score_blob_path IS NOT NULL;
+    CREATE UNIQUE INDEX uq_video_path ON dbo.scores(video_blob_path) WHERE video_blob_path IS NOT NULL;
+END;
 GO
-
-CREATE TABLE dbo.scores (
-    id               INT IDENTITY(1,1) PRIMARY KEY,
-    title            NVARCHAR(200)  NOT NULL,
-    composer         NVARCHAR(200)  NOT NULL,
-    instrument       NVARCHAR(100)  NULL,
-    genre            NVARCHAR(100)  NULL,
-    difficulty       INT             NULL,          -- 1..5
-    key_signature    NVARCHAR(20)   NULL,
-    license_type     NVARCHAR(20)   NOT NULL CONSTRAINT df_scores_license DEFAULT 'LICENSED', -- PUBLIC_DOMAIN | LICENSED | CLASSROOM_ONLY
-    description      NVARCHAR(1000) NULL,
-    score_file_name  NVARCHAR(255)  NULL,
-    score_blob_path  NVARCHAR(500)  NULL,          -- scores/<id>/<filename>
-    video_file_name  NVARCHAR(255)  NULL,
-    video_blob_path  NVARCHAR(500)  NULL,          -- videos/<id>/<filename>
-    status           NVARCHAR(20)   NOT NULL CONSTRAINT df_scores_status DEFAULT 'READY',
-    created_at       DATETIME2      NOT NULL CONSTRAINT df_scores_created DEFAULT SYSUTCDATETIME(),
-    updated_at       DATETIME2      NOT NULL CONSTRAINT df_scores_updated DEFAULT SYSUTCDATETIME()
-);
-GO
-
-CREATE INDEX ix_scores_instrument ON dbo.scores (instrument);
-CREATE INDEX ix_scores_license    ON dbo.scores (license_type);
+IF COL_LENGTH('dbo.scores','score_access') IS NULL
+    THROW 50001, 'Existing schema differs. Back up and migrate before running this release.', 1;
 GO

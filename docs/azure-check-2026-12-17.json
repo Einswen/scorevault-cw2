@@ -1,0 +1,232 @@
+{
+  "utc": "20261217-073607",
+  "events": [
+    {
+      "method": "GET",
+      "path": "scores",
+      "status": 200,
+      "ms": 4699,
+      "role": "reader",
+      "operation": "RAA",
+      "uri": "https://prod-25.switzerlandnorth.logic.azure.com:443/workflows/cdc45381395e46d0a0ef61d544c6d563/triggers/library/paths/invoke/scores",
+      "run": "08584041139673799568041488924CU13"
+    },
+    {
+      "method": "POST",
+      "path": "scores",
+      "status": 401,
+      "ms": 429,
+      "role": "reader"
+    },
+    {
+      "method": "POST",
+      "path": "scores",
+      "status": 400,
+      "ms": 498,
+      "role": "teacher"
+    },
+    {
+      "method": "POST",
+      "path": "scores",
+      "status": 422,
+      "ms": 581,
+      "role": "teacher"
+    },
+    {
+      "method": "GET",
+      "path": "scores/0",
+      "status": 400,
+      "ms": 3840,
+      "role": "reader"
+    },
+    {
+      "method": "GET",
+      "path": "scores/2147483647",
+      "status": 404,
+      "ms": 2091,
+      "role": "reader"
+    },
+    {
+      "method": "POST",
+      "path": "scores",
+      "status": 201,
+      "ms": 3632,
+      "role": "teacher",
+      "operation": "CIA",
+      "uri": "https://prod-00.switzerlandnorth.logic.azure.com:443/workflows/ac875fe99cc34813955357375c4e5ca4/triggers/library/paths/invoke/scores",
+      "run": "08584041139567157105036783814CU06"
+    },
+    {
+      "method": "POST",
+      "path": "scores/6/video",
+      "status": 200,
+      "ms": 3673,
+      "role": "teacher",
+      "operation": "VUP",
+      "uri": "https://prod-08.switzerlandnorth.logic.azure.com:443/workflows/a67446b974c846b798607a2681439455/triggers/library/paths/invoke/scores/6/video",
+      "run": "08584041139531091774867699234CU25"
+    },
+    {
+      "method": "POST",
+      "path": "scores/6/video",
+      "status": 409,
+      "ms": 4370,
+      "role": "teacher"
+    },
+    {
+      "method": "GET",
+      "path": "scores",
+      "status": 200,
+      "ms": 1230,
+      "role": "reader",
+      "operation": "RAA",
+      "uri": "https://prod-25.switzerlandnorth.logic.azure.com:443/workflows/cdc45381395e46d0a0ef61d544c6d563/triggers/library/paths/invoke/scores",
+      "run": "08584041139472983370769093228CU21"
+    },
+    {
+      "method": "GET",
+      "path": "scores/6",
+      "status": 200,
+      "ms": 815,
+      "role": "reader",
+      "operation": "RIA",
+      "uri": "https://prod-28.switzerlandnorth.logic.azure.com:443/workflows/6479452dd82e4381b088d20c6863694d/triggers/library/paths/invoke/scores/6",
+      "run": "08584041139460479664894741874CU14"
+    },
+    {
+      "method": "GET",
+      "path": "scores/6/score",
+      "status": 200,
+      "ms": 812,
+      "role": "reader",
+      "operation": "RIA",
+      "uri": "https://prod-28.switzerlandnorth.logic.azure.com:443/workflows/6479452dd82e4381b088d20c6863694d/triggers/library/paths/invoke/scores/6",
+      "run": "08584041139452449949179134174CU00"
+    },
+    {
+      "blob": "/library/6/score/Window-Light.pdf",
+      "status": 200,
+      "bytes": 2896,
+      "sha256": "0ac421f77a1a6e8a45ef557b95085855310f5427a48db35615570dc58a3bcb1f",
+      "scope": "read one blob"
+    },
+    {
+      "method": "GET",
+      "path": "scores/6/video",
+      "status": 403,
+      "ms": 756,
+      "role": "reader"
+    },
+    {
+      "method": "GET",
+      "path": "scores/6/video",
+      "status": 200,
+      "ms": 810,
+      "role": "teacher",
+      "operation": "RIA",
+      "uri": "https://prod-28.switzerlandnorth.logic.azure.com:443/workflows/6479452dd82e4381b088d20c6863694d/triggers/library/paths/invoke/scores/6",
+      "run": "08584041139416594296279329592CU27"
+    },
+    {
+      "blob": "/library/6/video/Window-Light.mp4",
+      "status": 200,
+      "bytes": 252723,
+      "sha256": "abe3eb8bab767e79d765b00398314d89d202420d28583f7ccd260d7cc8969040",
+      "scope": "read one blob"
+    },
+    {
+      "method": "DELETE",
+      "path": "scores/6",
+      "status": 401,
+      "ms": 519,
+      "role": "reader"
+    },
+    {
+      "method": "PUT",
+      "path": "scores/6",
+      "status": 200,
+      "ms": 1279,
+      "role": "teacher",
+      "operation": "UIA",
+      "uri": "https://prod-31.switzerlandnorth.logic.azure.com:443/workflows/8e2508ca7e3848f5b41d1db3c2c388f2/triggers/library/paths/invoke/scores/6",
+      "run": "08584041139298860051313747595CU25"
+    },
+    {
+      "method": "GET",
+      "path": "scores/6",
+      "status": 200,
+      "ms": 1515,
+      "role": "reader",
+      "operation": "RIA",
+      "uri": "https://prod-28.switzerlandnorth.logic.azure.com:443/workflows/6479452dd82e4381b088d20c6863694d/triggers/library/paths/invoke/scores/6",
+      "run": "08584041139282720574231334409CU12"
+    },
+    {
+      "method": "GET",
+      "path": "stats",
+      "status": 200,
+      "ms": 1401,
+      "role": "reader",
+      "operation": "RAA",
+      "uri": "https://prod-25.switzerlandnorth.logic.azure.com:443/workflows/cdc45381395e46d0a0ef61d544c6d563/triggers/library/paths/invoke/scores",
+      "run": "08584041139275423015658361858CU30"
+    },
+    {
+      "method": "POST",
+      "path": "translate",
+      "status": 200,
+      "ms": 2308,
+      "role": "reader",
+      "operation": "RIA",
+      "uri": "https://prod-28.switzerlandnorth.logic.azure.com:443/workflows/6479452dd82e4381b088d20c6863694d/triggers/library/paths/invoke/scores/6",
+      "run": "08584041139252555739697510182CU16"
+    },
+    {
+      "translated": "\u6700\u540e\u4e00\u4e2a\u5c0f\u8282\u8981\u6bd4\u7b2c\u4e00\u5c0f\u8282\u8f7b\u4e00\u70b9\u3002",
+      "total": 5,
+      "with_demo": 1
+    },
+    {
+      "method": "GET",
+      "path": "scores/6",
+      "status": 200,
+      "ms": 1651,
+      "role": "teacher",
+      "operation": "RIA",
+      "uri": "https://prod-28.switzerlandnorth.logic.azure.com:443/workflows/6479452dd82e4381b088d20c6863694d/triggers/library/paths/invoke/scores/6",
+      "run": "08584041139236459854924798130CU20"
+    },
+    {
+      "method": "DELETE",
+      "path": "scores/6",
+      "status": 204,
+      "ms": 1277,
+      "role": "teacher"
+    },
+    {
+      "method": "GET",
+      "path": "scores/6",
+      "status": 404,
+      "ms": 875,
+      "role": "reader"
+    },
+    {
+      "method": "GET",
+      "path": "scores",
+      "status": 200,
+      "ms": 826,
+      "role": "reader",
+      "operation": "RAA",
+      "uri": "https://prod-25.switzerlandnorth.logic.azure.com:443/workflows/cdc45381395e46d0a0ef61d544c6d563/triggers/library/paths/invoke/scores",
+      "run": "08584041139200333622511151765CU00"
+    },
+    {
+      "blob": "/library/6/score/Window-Light.pdf",
+      "after_delete": 404
+    },
+    {
+      "blob": "/library/6/video/Window-Light.mp4",
+      "after_delete": 404
+    }
+  ]
+}

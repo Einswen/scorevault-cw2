@@ -1,1 +1,302 @@
-{"location": "switzerlandnorth", "properties": {"state": "Enabled", "definition": {"$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#", "contentVersion": "1.0.0.0", "parameters": {"$connections": {"type": "Object", "defaultValue": {}}}, "triggers": {"manual": {"type": "Request", "kind": "Http", "inputs": {"method": "DELETE", "schema": {}}}}, "actions": {"Get_row": {"type": "ApiConnection", "inputs": {"host": {"connection": {"name": "@parameters('$connections')['scorevault-sql']['connectionId']"}}, "method": "get", "path": "/datasets/default/tables/@{encodeURIComponent(encodeURIComponent('dbo.scores'))}/items", "queries": {"$filter": "id eq @{triggerOutputs()?['queries']?['id']}", "$top": 1}}, "runAfter": {}}, "Has_row": {"type": "If", "expression": {"equals": ["@empty(body('Get_row')?['value'])", false]}, "actions": {"Has_score_blob": {"type": "If", "expression": {"not": {"equals": ["@empty(first(body('Get_row')?['value'])?['score_blob_path'])", true]}}, "actions": {"Delete_score_blob": {"type": "ApiConnection", "inputs": {"host": {"connection": {"name": "@parameters('$connections')['scorevault-blob']['connectionId']"}}, "method": "delete", "path": "/datasets/default/files/@{encodeURIComponent(encodeURIComponent(concat('/', first(body('Get_row')?['value'])?['score_blob_path'])))}"}, "runAfter": {}}}, "runAfter": {}}, "Has_video_blob": {"type": "If", "expression": {"not": {"equals": ["@empty(first(body('Get_row')?['value'])?['video_blob_path'])", true]}}, "actions": {"Delete_video_blob": {"type": "ApiConnection", "inputs": {"host": {"connection": {"name": "@parameters('$connections')['scorevault-blob']['connectionId']"}}, "method": "delete", "path": "/datasets/default/files/@{encodeURIComponent(encodeURIComponent(concat('/', first(body('Get_row')?['value'])?['video_blob_path'])))}"}, "runAfter": {}}}, "runAfter": {"Has_score_blob": ["Succeeded"]}}, "Delete_row": {"type": "ApiConnection", "inputs": {"host": {"connection": {"name": "@parameters('$connections')['scorevault-sql']['connectionId']"}}, "method": "delete", "path": "/datasets/default/tables/@{encodeURIComponent(encodeURIComponent('dbo.scores'))}/items/@{encodeURIComponent(encodeURIComponent(string(triggerOutputs()?['queries']?['id'])))}"}, "runAfter": {"Has_score_blob": ["Succeeded"], "Has_video_blob": ["Succeeded"]}}, "Response": {"type": "Response", "kind": "Http", "inputs": {"statusCode": 204}, "runAfter": {"Delete_row": ["Succeeded"]}}}, "else": {"actions": {"NotFound": {"type": "Response", "kind": "Http", "inputs": {"statusCode": 404, "body": {"error": "not found"}}, "runAfter": {}}}}, "runAfter": {"Get_row": ["Succeeded"]}}}}, "parameters": {"$connections": {"value": {"scorevault-sql": {"connectionId": "/subscriptions/642e12fa-d44c-452e-9778-c1444cb1b2ae/resourceGroups/rg-scorevault-cw2/providers/Microsoft.Web/connections/scorevault-sql", "connectionName": "scorevault-sql", "id": "/subscriptions/642e12fa-d44c-452e-9778-c1444cb1b2ae/providers/Microsoft.Web/locations/switzerlandnorth/managedApis/sql"}, "scorevault-blob": {"connectionId": "/subscriptions/642e12fa-d44c-452e-9778-c1444cb1b2ae/resourceGroups/rg-scorevault-cw2/providers/Microsoft.Web/connections/scorevault-blob", "connectionName": "scorevault-blob", "id": "/subscriptions/642e12fa-d44c-452e-9778-c1444cb1b2ae/providers/Microsoft.Web/locations/switzerlandnorth/managedApis/azureblob"}}}}}}
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "2.0.0.0",
+  "parameters": {
+    "$connections": {
+      "type": "Object",
+      "defaultValue": {}
+    }
+  },
+  "triggers": {
+    "library": {
+      "type": "Request",
+      "kind": "Http",
+      "inputs": {
+        "method": "DELETE",
+        "relativePath": "scores/{id}",
+        "schema": {}
+      }
+    }
+  },
+  "actions": {
+    "Find_score": {
+      "type": "ApiConnection",
+      "inputs": {
+        "host": {
+          "connection": {
+            "name": "@parameters('$connections')['scorevault-sql']['connectionId']"
+          }
+        },
+        "method": "get",
+        "path": "/v2/datasets/default,default/tables/@{encodeURIComponent(encodeURIComponent('[dbo].[scores]'))}/items",
+        "queries": {
+          "$filter": "id eq @{int(triggerOutputs()['relativePathParameters']['id'])}",
+          "$top": 1
+        }
+      },
+      "runAfter": {}
+    },
+    "Found": {
+      "type": "If",
+      "expression": {
+        "equals": [
+          "@empty(body('Find_score')['value'])",
+          false
+        ]
+      },
+      "actions": {
+        "Mark_pending": {
+          "type": "ApiConnection",
+          "inputs": {
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['scorevault-sql']['connectionId']"
+              }
+            },
+            "method": "patch",
+            "path": "/v2/datasets/default,default/tables/@{encodeURIComponent(encodeURIComponent('[dbo].[scores]'))}/items/@{int(triggerOutputs()['relativePathParameters']['id'])}",
+            "body": {
+              "status": "DELETE_PENDING",
+              "updated_at": "@utcNow()"
+            }
+          },
+          "runAfter": {}
+        },
+        "Has_score": {
+          "type": "If",
+          "expression": {
+            "equals": [
+              "@empty(if(and(empty(first(body('Find_score')['value'])?['score_blob_path']),not(empty(first(body('Find_score')['value'])?['score_file_name']))),concat('library/',string(int(triggerOutputs()['relativePathParameters']['id'])),'/score/',first(body('Find_score')['value'])?['score_file_name']),first(body('Find_score')['value'])?['score_blob_path']))",
+              false
+            ]
+          },
+          "actions": {
+            "Delete_score_blob": {
+              "type": "ApiConnection",
+              "inputs": {
+                "host": {
+                  "connection": {
+                    "name": "@parameters('$connections')['scorevault-blob']['connectionId']"
+                  }
+                },
+                "method": "delete",
+                "path": "/datasets/default/files/@{encodeURIComponent(encodeURIComponent(concat('/', if(and(empty(first(body('Find_score')['value'])?['score_blob_path']),not(empty(first(body('Find_score')['value'])?['score_file_name']))),concat('library/',string(int(triggerOutputs()['relativePathParameters']['id'])),'/score/',first(body('Find_score')['value'])?['score_file_name']),first(body('Find_score')['value'])?['score_blob_path']))))}"
+              },
+              "runAfter": {}
+            }
+          },
+          "runAfter": {
+            "Mark_pending": [
+              "Succeeded"
+            ]
+          }
+        },
+        "Has_video": {
+          "type": "If",
+          "expression": {
+            "equals": [
+              "@empty(first(body('Find_score')['value'])?['video_blob_path'])",
+              false
+            ]
+          },
+          "actions": {
+            "Delete_video_blob": {
+              "type": "ApiConnection",
+              "inputs": {
+                "host": {
+                  "connection": {
+                    "name": "@parameters('$connections')['scorevault-blob']['connectionId']"
+                  }
+                },
+                "method": "delete",
+                "path": "/datasets/default/files/@{encodeURIComponent(encodeURIComponent(concat('/', first(body('Find_score')['value'])?['video_blob_path'])))}"
+              },
+              "runAfter": {}
+            }
+          },
+          "runAfter": {
+            "Mark_pending": [
+              "Succeeded"
+            ]
+          }
+        },
+        "Files_removed": {
+          "type": "If",
+          "expression": {
+            "and": [
+              {
+                "or": [
+                  {
+                    "equals": [
+                      "@actions('Has_score')?['status']",
+                      "Succeeded"
+                    ]
+                  },
+                  {
+                    "equals": [
+                      "@actions('Delete_score_blob')?['outputs']?['statusCode']",
+                      404
+                    ]
+                  }
+                ]
+              },
+              {
+                "or": [
+                  {
+                    "equals": [
+                      "@actions('Has_video')?['status']",
+                      "Succeeded"
+                    ]
+                  },
+                  {
+                    "equals": [
+                      "@actions('Delete_video_blob')?['outputs']?['statusCode']",
+                      404
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "actions": {
+            "Delete_row": {
+              "type": "ApiConnection",
+              "inputs": {
+                "host": {
+                  "connection": {
+                    "name": "@parameters('$connections')['scorevault-sql']['connectionId']"
+                  }
+                },
+                "method": "delete",
+                "path": "/v2/datasets/default,default/tables/@{encodeURIComponent(encodeURIComponent('[dbo].[scores]'))}/items/@{int(triggerOutputs()['relativePathParameters']['id'])}"
+              },
+              "runAfter": {}
+            },
+            "Deleted": {
+              "type": "Response",
+              "kind": "Http",
+              "inputs": {
+                "statusCode": 204
+              },
+              "runAfter": {
+                "Delete_row": [
+                  "Succeeded"
+                ]
+              }
+            },
+            "Row_failed": {
+              "type": "Response",
+              "kind": "Http",
+              "inputs": {
+                "statusCode": 502,
+                "body": {
+                  "error": "SQL deletion failed. Retry deletion."
+                },
+                "headers": {
+                  "Content-Type": "application/json"
+                }
+              },
+              "runAfter": {
+                "Delete_row": [
+                  "Failed",
+                  "TimedOut"
+                ]
+              }
+            }
+          },
+          "runAfter": {
+            "Has_score": [
+              "Succeeded",
+              "Failed",
+              "TimedOut"
+            ],
+            "Has_video": [
+              "Succeeded",
+              "Failed",
+              "TimedOut"
+            ]
+          },
+          "else": {
+            "actions": {
+              "Files_failed": {
+                "type": "Response",
+                "kind": "Http",
+                "inputs": {
+                  "statusCode": 502,
+                  "body": {
+                    "error": "Media cleanup incomplete. Retry deletion."
+                  },
+                  "headers": {
+                    "Content-Type": "application/json"
+                  }
+                },
+                "runAfter": {}
+              }
+            }
+          }
+        },
+        "Mark_failed": {
+          "type": "Response",
+          "kind": "Http",
+          "inputs": {
+            "statusCode": 502,
+            "body": {
+              "error": "Could not start deletion."
+            },
+            "headers": {
+              "Content-Type": "application/json"
+            }
+          },
+          "runAfter": {
+            "Mark_pending": [
+              "Failed",
+              "TimedOut"
+            ]
+          }
+        }
+      },
+      "runAfter": {
+        "Find_score": [
+          "Succeeded"
+        ]
+      },
+      "else": {
+        "actions": {
+          "Not_found": {
+            "type": "Response",
+            "kind": "Http",
+            "inputs": {
+              "statusCode": 404,
+              "body": {
+                "error": "Score not found."
+              },
+              "headers": {
+                "Content-Type": "application/json"
+              }
+            },
+            "runAfter": {}
+          }
+        }
+      }
+    },
+    "Lookup_failed": {
+      "type": "Response",
+      "kind": "Http",
+      "inputs": {
+        "statusCode": 502,
+        "body": {
+          "error": "SQL lookup failed."
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        }
+      },
+      "runAfter": {
+        "Find_score": [
+          "Failed",
+          "TimedOut"
+        ]
+      }
+    }
+  }
+}

@@ -1,1 +1,191 @@
-{"location": "switzerlandnorth", "properties": {"state": "Enabled", "definition": {"$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#", "contentVersion": "1.0.0.0", "parameters": {"$connections": {"type": "Object", "defaultValue": {}}}, "triggers": {"manual": {"type": "Request", "kind": "Http", "inputs": {"method": "PUT", "schema": {"type": "object"}}}}, "actions": {"Update_row": {"type": "ApiConnection", "inputs": {"host": {"connection": {"name": "@parameters('$connections')['scorevault-sql']['connectionId']"}}, "method": "patch", "path": "/datasets/default/tables/@{encodeURIComponent(encodeURIComponent('dbo.scores'))}/items/@{encodeURIComponent(encodeURIComponent(string(triggerOutputs()?['queries']?['id'])))}", "body": {"title": "@{triggerBody()?['title']}", "composer": "@{triggerBody()?['composer']}", "instrument": "@{triggerBody()?['instrument']}", "genre": "@{triggerBody()?['genre']}", "difficulty": "@{triggerBody()?['difficulty']}", "key_signature": "@{triggerBody()?['key_signature']}", "license_type": "@{triggerBody()?['license_type']}", "description": "@{triggerBody()?['description']}", "updated_at": "@{utcNow()}"}}, "runAfter": {}}, "Response": {"type": "Response", "kind": "Http", "inputs": {"statusCode": 200, "body": {"ok": true}, "headers": {"Content-Type": "application/json"}}, "runAfter": {}}}}, "parameters": {"$connections": {"value": {"scorevault-sql": {"connectionId": "/subscriptions/642e12fa-d44c-452e-9778-c1444cb1b2ae/resourceGroups/rg-scorevault-cw2/providers/Microsoft.Web/connections/scorevault-sql", "connectionName": "scorevault-sql", "id": "/subscriptions/642e12fa-d44c-452e-9778-c1444cb1b2ae/providers/Microsoft.Web/locations/switzerlandnorth/managedApis/sql"}, "scorevault-blob": {"connectionId": "/subscriptions/642e12fa-d44c-452e-9778-c1444cb1b2ae/resourceGroups/rg-scorevault-cw2/providers/Microsoft.Web/connections/scorevault-blob", "connectionName": "scorevault-blob", "id": "/subscriptions/642e12fa-d44c-452e-9778-c1444cb1b2ae/providers/Microsoft.Web/locations/switzerlandnorth/managedApis/azureblob"}}}}}}
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "2.0.0.0",
+  "parameters": {
+    "$connections": {
+      "type": "Object",
+      "defaultValue": {}
+    }
+  },
+  "triggers": {
+    "library": {
+      "type": "Request",
+      "kind": "Http",
+      "inputs": {
+        "method": "PUT",
+        "relativePath": "scores/{id}",
+        "schema": {
+          "type": "object"
+        }
+      }
+    }
+  },
+  "actions": {
+    "Find_score": {
+      "type": "ApiConnection",
+      "inputs": {
+        "host": {
+          "connection": {
+            "name": "@parameters('$connections')['scorevault-sql']['connectionId']"
+          }
+        },
+        "method": "get",
+        "path": "/v2/datasets/default,default/tables/@{encodeURIComponent(encodeURIComponent('[dbo].[scores]'))}/items",
+        "queries": {
+          "$filter": "id eq @{int(triggerOutputs()['relativePathParameters']['id'])}",
+          "$top": 1
+        }
+      },
+      "runAfter": {}
+    },
+    "Found": {
+      "type": "If",
+      "expression": {
+        "equals": [
+          "@empty(body('Find_score')['value'])",
+          false
+        ]
+      },
+      "actions": {
+        "Ready": {
+          "type": "If",
+          "expression": {
+            "equals": [
+              "@first(body('Find_score')['value'])['status']",
+              "READY"
+            ]
+          },
+          "actions": {
+            "Update_row": {
+              "type": "ApiConnection",
+              "inputs": {
+                "host": {
+                  "connection": {
+                    "name": "@parameters('$connections')['scorevault-sql']['connectionId']"
+                  }
+                },
+                "method": "patch",
+                "path": "/v2/datasets/default,default/tables/@{encodeURIComponent(encodeURIComponent('[dbo].[scores]'))}/items/@{int(triggerOutputs()['relativePathParameters']['id'])}",
+                "body": {
+                  "title": "@triggerBody()?['title']",
+                  "composer": "@triggerBody()?['composer']",
+                  "instrument": "@triggerBody()?['instrument']",
+                  "genre": "@triggerBody()?['genre']",
+                  "difficulty": "@triggerBody()?['difficulty']",
+                  "key_signature": "@triggerBody()?['key_signature']",
+                  "license_type": "@triggerBody()?['license_type']",
+                  "description": "@triggerBody()?['description']",
+                  "score_access": "@triggerBody()?['score_access']",
+                  "score_evidence": "@triggerBody()?['score_evidence']",
+                  "video_access": "@triggerBody()?['video_access']",
+                  "video_license": "@triggerBody()?['video_license']",
+                  "video_evidence": "@triggerBody()?['video_evidence']",
+                  "updated_at": "@utcNow()"
+                }
+              },
+              "runAfter": {}
+            },
+            "Updated": {
+              "type": "Response",
+              "kind": "Http",
+              "inputs": {
+                "statusCode": 200,
+                "body": {
+                  "id": "@int(triggerOutputs()['relativePathParameters']['id'])"
+                },
+                "headers": {
+                  "Content-Type": "application/json"
+                }
+              },
+              "runAfter": {
+                "Update_row": [
+                  "Succeeded"
+                ]
+              }
+            },
+            "Update_failed": {
+              "type": "Response",
+              "kind": "Http",
+              "inputs": {
+                "statusCode": 502,
+                "body": {
+                  "error": "SQL update failed."
+                },
+                "headers": {
+                  "Content-Type": "application/json"
+                }
+              },
+              "runAfter": {
+                "Update_row": [
+                  "Failed",
+                  "TimedOut"
+                ]
+              }
+            }
+          },
+          "runAfter": {},
+          "else": {
+            "actions": {
+              "Conflict": {
+                "type": "Response",
+                "kind": "Http",
+                "inputs": {
+                  "statusCode": 409,
+                  "body": {
+                    "error": "Record is not ready or video already exists."
+                  },
+                  "headers": {
+                    "Content-Type": "application/json"
+                  }
+                },
+                "runAfter": {}
+              }
+            }
+          }
+        }
+      },
+      "runAfter": {
+        "Find_score": [
+          "Succeeded"
+        ]
+      },
+      "else": {
+        "actions": {
+          "Not_found": {
+            "type": "Response",
+            "kind": "Http",
+            "inputs": {
+              "statusCode": 404,
+              "body": {
+                "error": "Score not found."
+              },
+              "headers": {
+                "Content-Type": "application/json"
+              }
+            },
+            "runAfter": {}
+          }
+        }
+      }
+    },
+    "Lookup_failed": {
+      "type": "Response",
+      "kind": "Http",
+      "inputs": {
+        "statusCode": 502,
+        "body": {
+          "error": "SQL lookup failed."
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        }
+      },
+      "runAfter": {
+        "Find_score": [
+          "Failed",
+          "TimedOut"
+        ]
+      }
+    }
+  }
+}

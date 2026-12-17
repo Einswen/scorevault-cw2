@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
-# Provision ScoreVault Azure resources (COM682 CW2).
+# Historical first-time infrastructure bootstrap only. Existing deployments use scripts/resume_after_pause.sh.
 # Usage: ./01-resources.sh
 set -euo pipefail
+cd "$(dirname "$0")/.."
+if [ -f .env ] || az group exists --name rg-scorevault-cw2 --output tsv | grep -qx true; then
+  echo "This project is already configured. Use scripts/resume_after_pause.sh." >&2
+  exit 1
+fi
 
 RG="rg-scorevault-cw2"
 LOC="denmarkeast"

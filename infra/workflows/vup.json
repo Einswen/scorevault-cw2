@@ -1,1 +1,239 @@
-{"location": "switzerlandnorth", "properties": {"state": "Enabled", "definition": {"$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#", "contentVersion": "1.0.0.0", "parameters": {"$connections": {"type": "Object", "defaultValue": {}}}, "triggers": {"manual": {"type": "Request", "kind": "Http", "inputs": {"method": "POST", "schema": {"type": "object"}}}}, "actions": {"Has_file": {"type": "If", "expression": {"equals": ["@empty(triggerBody()?['file_content'])", false]}, "actions": {"Create_blob": {"type": "ApiConnection", "inputs": {"host": {"connection": {"name": "@parameters('$connections')['scorevault-blob']['connectionId']"}}, "method": "post", "path": "/datasets/default/files", "queries": {"folderPath": "videos", "name": "@{concat(string(triggerOutputs()?['queries']?['id']),'/',triggerBody()?['file_name'])}"}, "body": "@base64ToBinary(triggerBody()?['file_content'])"}, "runAfter": {}}, "Update_row": {"type": "ApiConnection", "inputs": {"host": {"connection": {"name": "@parameters('$connections')['scorevault-sql']['connectionId']"}}, "method": "patch", "path": "/datasets/default/tables/@{encodeURIComponent(encodeURIComponent('dbo.scores'))}/items/@{encodeURIComponent(encodeURIComponent(string(triggerOutputs()?['queries']?['id'])))}", "body": {"video_file_name": "@{triggerBody()?['file_name']}", "video_blob_path": "videos/@{triggerOutputs()?['queries']?['id']}/@{triggerBody()?['file_name']}"}}, "runAfter": {"Create_blob": ["Succeeded"]}}}, "runAfter": {}}, "Response": {"type": "Response", "kind": "Http", "inputs": {"statusCode": 200, "body": {"ok": true}, "headers": {"Content-Type": "application/json"}}, "runAfter": {"Has_file": ["Succeeded"]}}}}, "parameters": {"$connections": {"value": {"scorevault-sql": {"connectionId": "/subscriptions/642e12fa-d44c-452e-9778-c1444cb1b2ae/resourceGroups/rg-scorevault-cw2/providers/Microsoft.Web/connections/scorevault-sql", "connectionName": "scorevault-sql", "id": "/subscriptions/642e12fa-d44c-452e-9778-c1444cb1b2ae/providers/Microsoft.Web/locations/switzerlandnorth/managedApis/sql"}, "scorevault-blob": {"connectionId": "/subscriptions/642e12fa-d44c-452e-9778-c1444cb1b2ae/resourceGroups/rg-scorevault-cw2/providers/Microsoft.Web/connections/scorevault-blob", "connectionName": "scorevault-blob", "id": "/subscriptions/642e12fa-d44c-452e-9778-c1444cb1b2ae/providers/Microsoft.Web/locations/switzerlandnorth/managedApis/azureblob"}}}}}}
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "2.0.0.0",
+  "parameters": {
+    "$connections": {
+      "type": "Object",
+      "defaultValue": {}
+    }
+  },
+  "triggers": {
+    "library": {
+      "type": "Request",
+      "kind": "Http",
+      "inputs": {
+        "method": "POST",
+        "relativePath": "scores/{id}/video",
+        "schema": {
+          "type": "object"
+        }
+      }
+    }
+  },
+  "actions": {
+    "Find_score": {
+      "type": "ApiConnection",
+      "inputs": {
+        "host": {
+          "connection": {
+            "name": "@parameters('$connections')['scorevault-sql']['connectionId']"
+          }
+        },
+        "method": "get",
+        "path": "/v2/datasets/default,default/tables/@{encodeURIComponent(encodeURIComponent('[dbo].[scores]'))}/items",
+        "queries": {
+          "$filter": "id eq @{int(triggerOutputs()['relativePathParameters']['id'])}",
+          "$top": 1
+        }
+      },
+      "runAfter": {}
+    },
+    "Found": {
+      "type": "If",
+      "expression": {
+        "equals": [
+          "@empty(body('Find_score')['value'])",
+          false
+        ]
+      },
+      "actions": {
+        "Available": {
+          "type": "If",
+          "expression": {
+            "and": [
+              {
+                "equals": [
+                  "@first(body('Find_score')['value'])['status']",
+                  "READY"
+                ]
+              },
+              {
+                "equals": [
+                  "@empty(first(body('Find_score')['value'])?['video_blob_path'])",
+                  true
+                ]
+              }
+            ]
+          },
+          "actions": {
+            "Create_blob": {
+              "type": "ApiConnection",
+              "inputs": {
+                "host": {
+                  "connection": {
+                    "name": "@parameters('$connections')['scorevault-blob']['connectionId']"
+                  }
+                },
+                "method": "post",
+                "path": "/datasets/default/files",
+                "queries": {
+                  "folderPath": "library",
+                  "name": "@{concat(string(int(triggerOutputs()['relativePathParameters']['id'])), '/video/', triggerBody()['file_name'])}"
+                },
+                "body": "@base64ToBinary(triggerBody()['file_content'])"
+              },
+              "runAfter": {}
+            },
+            "Publish": {
+              "type": "ApiConnection",
+              "inputs": {
+                "host": {
+                  "connection": {
+                    "name": "@parameters('$connections')['scorevault-sql']['connectionId']"
+                  }
+                },
+                "method": "patch",
+                "path": "/v2/datasets/default,default/tables/@{encodeURIComponent(encodeURIComponent('[dbo].[scores]'))}/items/@{int(triggerOutputs()['relativePathParameters']['id'])}",
+                "body": {
+                  "video_file_name": "@triggerBody()['file_name']",
+                  "video_blob_path": "library/@{concat(string(int(triggerOutputs()['relativePathParameters']['id'])), '/video/', triggerBody()['file_name'])}",
+                  "video_bytes": "@triggerBody()['file_bytes']",
+                  "video_sha256": "@triggerBody()['file_sha256']",
+                  "updated_at": "@utcNow()",
+                  "video_access": "@triggerBody()?['video_access']",
+                  "video_license": "@triggerBody()?['video_license']",
+                  "video_evidence": "@triggerBody()?['video_evidence']"
+                }
+              },
+              "runAfter": {
+                "Create_blob": [
+                  "Succeeded"
+                ]
+              }
+            },
+            "Saved": {
+              "type": "Response",
+              "kind": "Http",
+              "inputs": {
+                "statusCode": 200,
+                "body": {
+                  "id": "@int(triggerOutputs()['relativePathParameters']['id'])",
+                  "media": "video"
+                },
+                "headers": {
+                  "Content-Type": "application/json"
+                }
+              },
+              "runAfter": {
+                "Publish": [
+                  "Succeeded"
+                ]
+              }
+            },
+            "Publish_failed": {
+              "type": "Response",
+              "kind": "Http",
+              "inputs": {
+                "statusCode": 502,
+                "body": {
+                  "error": "Blob saved but SQL publication failed.",
+                  "id": "@int(triggerOutputs()['relativePathParameters']['id'])"
+                },
+                "headers": {
+                  "Content-Type": "application/json"
+                }
+              },
+              "runAfter": {
+                "Publish": [
+                  "Failed",
+                  "TimedOut"
+                ]
+              }
+            },
+            "Upload_failed": {
+              "type": "Response",
+              "kind": "Http",
+              "inputs": {
+                "statusCode": 502,
+                "body": {
+                  "error": "Blob upload failed.",
+                  "id": "@int(triggerOutputs()['relativePathParameters']['id'])"
+                },
+                "headers": {
+                  "Content-Type": "application/json"
+                }
+              },
+              "runAfter": {
+                "Create_blob": [
+                  "Failed",
+                  "TimedOut"
+                ]
+              }
+            }
+          },
+          "runAfter": {},
+          "else": {
+            "actions": {
+              "Conflict": {
+                "type": "Response",
+                "kind": "Http",
+                "inputs": {
+                  "statusCode": 409,
+                  "body": {
+                    "error": "Record is not ready or video already exists."
+                  },
+                  "headers": {
+                    "Content-Type": "application/json"
+                  }
+                },
+                "runAfter": {}
+              }
+            }
+          }
+        }
+      },
+      "runAfter": {
+        "Find_score": [
+          "Succeeded"
+        ]
+      },
+      "else": {
+        "actions": {
+          "Not_found": {
+            "type": "Response",
+            "kind": "Http",
+            "inputs": {
+              "statusCode": 404,
+              "body": {
+                "error": "Score not found."
+              },
+              "headers": {
+                "Content-Type": "application/json"
+              }
+            },
+            "runAfter": {}
+          }
+        }
+      }
+    },
+    "Lookup_failed": {
+      "type": "Response",
+      "kind": "Http",
+      "inputs": {
+        "statusCode": 502,
+        "body": {
+          "error": "SQL lookup failed."
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        }
+      },
+      "runAfter": {
+        "Find_score": [
+          "Failed",
+          "TimedOut"
+        ]
+      }
+    }
+  }
+}

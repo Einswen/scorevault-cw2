@@ -1,22 +1,19 @@
 #!/usr/bin/env bash
-# Resume ScoreVault after the cost pause (SQL DB deleted, Function App stopped).
+# Existing resource group only. Re-running never replaces existing rows.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-set -a; source .env; set +a
 export PATH="$PWD/.venv/bin:$PATH"
-
-echo "1) recreate SQL database (Basic)…"
-az sql db create -g "$RG" -s "$SQL_SERVER" -n "$SQL_DB" --service-objective Basic -o none
-echo "2) wait for database Online…"
-for i in $(seq 1 60); do
-  st=$(az sql db show -g "$RG" -s "$SQL_SERVER" -n "$SQL_DB" --query status -o tsv 2>/dev/null || true)
-  [ "$st" = "Online" ] && break
-  sleep 5
-done
-echo "3) apply schema…"
-.venv-sql/bin/python scripts/apply_schema.py
-echo "4) restore rows from JSON backup…"
-.venv-sql/bin/python scripts/seed_scores.py sql/backup/scorevault-scores-20261214.json
-echo "5) start Function App…"
-az functionapp start -g "$RG" -n "$FUNC" -o none
-echo "done. Test: curl <RAA_URL> ; curl https://$FUNC.azurewebsites.net/api/stats"
+rg=rg-scorevault-cw2
+server=sql-scorevault-b01089110
+mkdir -p .local
+chmod 700 .local
+present=$(az sql db list -g "$rg" -s "$server" --query "[?name=='scorevault'].name" -o tsv)
+if [ -z "$present" ]; then
+  echo "Creating the billed Basic database."
+  az sql db create -g "$rg" -s "$server" -n scorevault --service-objective Basic -o none
+  az sql db show -g "$rg" -s "$server" -n scorevault --query databaseId -o tsv > .local/created-database-id
+  test -s .local/created-database-id
+fi
+.venv-sql/bin/python scripts/sql_session.py restore
+az functionapp start -g "$rg" -n func-scorevault-b01089110 -o none
+.venv/bin/python scripts/warm_up.py

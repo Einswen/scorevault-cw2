@@ -1,1 +1,181 @@
-{"location": "switzerlandnorth", "properties": {"state": "Enabled", "definition": {"$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#", "contentVersion": "1.0.0.0", "parameters": {"$connections": {"type": "Object", "defaultValue": {}}}, "triggers": {"manual": {"type": "Request", "kind": "Http", "inputs": {"method": "POST", "schema": {"type": "object"}}}}, "actions": {"Insert_row": {"type": "ApiConnection", "inputs": {"host": {"connection": {"name": "@parameters('$connections')['scorevault-sql']['connectionId']"}}, "method": "post", "path": "/datasets/default/tables/@{encodeURIComponent(encodeURIComponent('dbo.scores'))}/items", "body": {"title": "@{triggerBody()?['title']}", "composer": "@{triggerBody()?['composer']}", "instrument": "@{triggerBody()?['instrument']}", "genre": "@{triggerBody()?['genre']}", "difficulty": "@{triggerBody()?['difficulty']}", "key_signature": "@{triggerBody()?['key_signature']}", "license_type": "@{triggerBody()?['license_type']}", "description": "@{triggerBody()?['description']}", "status": "READY"}}, "runAfter": {}}, "Has_file": {"type": "If", "expression": {"equals": ["@empty(triggerBody()?['file_content'])", false]}, "actions": {"Create_blob": {"type": "ApiConnection", "inputs": {"host": {"connection": {"name": "@parameters('$connections')['scorevault-blob']['connectionId']"}}, "method": "post", "path": "/datasets/default/files", "queries": {"folderPath": "scores", "name": "@{concat(string(body('Insert_row')?['id']),'/',triggerBody()?['file_name'])}"}, "body": "@base64ToBinary(triggerBody()?['file_content'])"}, "runAfter": {}}, "Update_row": {"type": "ApiConnection", "inputs": {"host": {"connection": {"name": "@parameters('$connections')['scorevault-sql']['connectionId']"}}, "method": "patch", "path": "/datasets/default/tables/@{encodeURIComponent(encodeURIComponent('dbo.scores'))}/items/@{encodeURIComponent(encodeURIComponent(string(body('Insert_row')?['id'])))}", "body": {"score_file_name": "@{triggerBody()?['file_name']}", "score_blob_path": "scores/@{body('Insert_row')?['id']}/@{triggerBody()?['file_name']}"}}, "runAfter": {"Create_blob": ["Succeeded"]}}}, "runAfter": {"Insert_row": ["Succeeded"]}}, "Response": {"type": "Response", "kind": "Http", "inputs": {"statusCode": 201, "body": {"id": "@{body('Insert_row')?['id']}", "title": "@{body('Insert_row')?['title']}", "has_file": "@{not(empty(triggerBody()?['file_content']))}"}, "headers": {"Content-Type": "application/json"}}, "runAfter": {"Insert_row": ["Succeeded"]}}}}, "parameters": {"$connections": {"value": {"scorevault-sql": {"connectionId": "/subscriptions/642e12fa-d44c-452e-9778-c1444cb1b2ae/resourceGroups/rg-scorevault-cw2/providers/Microsoft.Web/connections/scorevault-sql", "connectionName": "scorevault-sql", "id": "/subscriptions/642e12fa-d44c-452e-9778-c1444cb1b2ae/providers/Microsoft.Web/locations/switzerlandnorth/managedApis/sql"}, "scorevault-blob": {"connectionId": "/subscriptions/642e12fa-d44c-452e-9778-c1444cb1b2ae/resourceGroups/rg-scorevault-cw2/providers/Microsoft.Web/connections/scorevault-blob", "connectionName": "scorevault-blob", "id": "/subscriptions/642e12fa-d44c-452e-9778-c1444cb1b2ae/providers/Microsoft.Web/locations/switzerlandnorth/managedApis/azureblob"}}}}}}
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "2.0.0.0",
+  "parameters": {
+    "$connections": {
+      "type": "Object",
+      "defaultValue": {}
+    }
+  },
+  "triggers": {
+    "library": {
+      "type": "Request",
+      "kind": "Http",
+      "inputs": {
+        "method": "POST",
+        "relativePath": "scores",
+        "schema": {
+          "type": "object"
+        }
+      }
+    }
+  },
+  "actions": {
+    "Insert_row": {
+      "type": "ApiConnection",
+      "inputs": {
+        "host": {
+          "connection": {
+            "name": "@parameters('$connections')['scorevault-sql']['connectionId']"
+          }
+        },
+        "method": "post",
+        "path": "/v2/datasets/default,default/tables/@{encodeURIComponent(encodeURIComponent('[dbo].[scores]'))}/items",
+        "body": {
+          "title": "@triggerBody()?['title']",
+          "composer": "@triggerBody()?['composer']",
+          "instrument": "@triggerBody()?['instrument']",
+          "genre": "@triggerBody()?['genre']",
+          "difficulty": "@triggerBody()?['difficulty']",
+          "key_signature": "@triggerBody()?['key_signature']",
+          "license_type": "@triggerBody()?['license_type']",
+          "description": "@triggerBody()?['description']",
+          "score_access": "@triggerBody()?['score_access']",
+          "score_evidence": "@triggerBody()?['score_evidence']",
+          "status": "UPLOAD_PENDING",
+          "score_file_name": "@triggerBody()['file_name']"
+        },
+        "retryPolicy": {
+          "type": "none"
+        }
+      },
+      "runAfter": {}
+    },
+    "Insert_failed": {
+      "type": "Response",
+      "kind": "Http",
+      "inputs": {
+        "statusCode": 502,
+        "body": {
+          "error": "SQL insert failed."
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        }
+      },
+      "runAfter": {
+        "Insert_row": [
+          "Failed",
+          "TimedOut"
+        ]
+      }
+    },
+    "Create_blob": {
+      "type": "ApiConnection",
+      "inputs": {
+        "host": {
+          "connection": {
+            "name": "@parameters('$connections')['scorevault-blob']['connectionId']"
+          }
+        },
+        "method": "post",
+        "path": "/datasets/default/files",
+        "queries": {
+          "folderPath": "library",
+          "name": "@{concat(string(body('Insert_row')['id']), '/score/', triggerBody()['file_name'])}"
+        },
+        "body": "@base64ToBinary(triggerBody()['file_content'])"
+      },
+      "runAfter": {
+        "Insert_row": [
+          "Succeeded"
+        ]
+      }
+    },
+    "Publish": {
+      "type": "ApiConnection",
+      "inputs": {
+        "host": {
+          "connection": {
+            "name": "@parameters('$connections')['scorevault-sql']['connectionId']"
+          }
+        },
+        "method": "patch",
+        "path": "/v2/datasets/default,default/tables/@{encodeURIComponent(encodeURIComponent('[dbo].[scores]'))}/items/@{body('Insert_row')['id']}",
+        "body": {
+          "score_file_name": "@triggerBody()['file_name']",
+          "score_blob_path": "library/@{concat(string(body('Insert_row')['id']), '/score/', triggerBody()['file_name'])}",
+          "score_bytes": "@triggerBody()['file_bytes']",
+          "score_sha256": "@triggerBody()['file_sha256']",
+          "updated_at": "@utcNow()",
+          "status": "READY"
+        }
+      },
+      "runAfter": {
+        "Create_blob": [
+          "Succeeded"
+        ]
+      }
+    },
+    "Saved": {
+      "type": "Response",
+      "kind": "Http",
+      "inputs": {
+        "statusCode": 201,
+        "body": {
+          "id": "@body('Insert_row')['id']",
+          "media": "score"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        }
+      },
+      "runAfter": {
+        "Publish": [
+          "Succeeded"
+        ]
+      }
+    },
+    "Publish_failed": {
+      "type": "Response",
+      "kind": "Http",
+      "inputs": {
+        "statusCode": 502,
+        "body": {
+          "error": "Blob saved but SQL publication failed.",
+          "id": "@body('Insert_row')['id']",
+          "recovery": "Delete the pending record before retrying."
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        }
+      },
+      "runAfter": {
+        "Publish": [
+          "Failed",
+          "TimedOut"
+        ]
+      }
+    },
+    "Upload_failed": {
+      "type": "Response",
+      "kind": "Http",
+      "inputs": {
+        "statusCode": 502,
+        "body": {
+          "error": "Blob upload failed.",
+          "id": "@body('Insert_row')['id']"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        }
+      },
+      "runAfter": {
+        "Create_blob": [
+          "Failed",
+          "TimedOut"
+        ]
+      }
+    }
+  }
+}

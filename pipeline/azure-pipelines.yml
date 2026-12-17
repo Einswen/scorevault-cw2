@@ -1,36 +1,45 @@
-# Azure DevOps pipeline — COM682 CW2 ScoreVault
-# Connect this pipeline to the GitHub repository (authorize once in Azure DevOps),
-# then run: build front end, publish artifact, optionally deploy to Blob static website.
-
 trigger:
   branches:
-    include:
-      - main
+    include: [main]
+pr: none
 
 pool:
   name: Default
   demands:
     - Agent.Version -gtVersion 2.182.1
 
-variables:
-  - name: FRONTEND_DIR
-    value: frontend
-
 steps:
   - checkout: self
+    clean: true
+    persistCredentials: false
 
-  # Simple static build: validate HTML/JS syntax and zip the site.
   - script: |
       set -e
-      node --check $(FRONTEND_DIR)/app.js
-      mkdir -p $(Build.ArtifactStagingDirectory)/site
-      cp -R $(FRONTEND_DIR)/* $(Build.ArtifactStagingDirectory)/site/
-      echo "Build OK: $(date -u)"
-    displayName: "Build static site"
+      node pipeline/build.cjs "$(Build.ArtifactStagingDirectory)/site"
+    displayName: Validate REST contracts and build the static site
+
+  - script: |
+      set -e
+      python3 -m compileall -q scripts functions/catalogue functions/shared functions/translate functions/stats
+      if [ -n "$SV_PYTHON" ]; then
+        "$SV_PYTHON" scripts/deploy_workflows.py
+        PYTHONPATH="functions:$SV_PACKAGES" "$SV_PYTHON" -m unittest discover -s tests -v
+      else
+        echo "Run scripts/agent_once.sh on the configured Mac for the Python suite and release."
+      fi
+    displayName: Check workflow exports and service contracts
 
   - task: PublishBuildArtifacts@1
+    displayName: Publish scorevault-site
     inputs:
       PathtoPublish: "$(Build.ArtifactStagingDirectory)/site"
       ArtifactName: "scorevault-site"
-    displayName: "Publish site artifact"
 
+  - script: |
+      set -e
+      if [ -n "$SV_RELEASE_SHA" ] && [ "$SV_RELEASE_SHA" = "$BUILD_SOURCEVERSION" ] && [ "$BUILD_SOURCEBRANCH" = "refs/heads/main" ]; then
+        "$SV_PYTHON" scripts/deploy_site.py "$(Build.ArtifactStagingDirectory)/site"
+      else
+        echo "Build only. This agent session is not pinned to this commit."
+      fi
+    displayName: Deploy approved main revision to Azure Storage and verify bytes
