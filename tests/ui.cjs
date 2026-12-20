@@ -19,8 +19,8 @@ async function exercise(browser, width) {
     await page.locator(".score-card").first().click();
     await page.locator(".detail-head h1").waitFor();
     assert.ok(await page.locator(".viewer iframe, .viewer img").count() > 0, "staff score viewer renders");
-    await page.locator('[data-action="activity"]').first().evaluate(el => el.click());
-    await page.getByText("API activity", {exact:true}).waitFor();
+    await page.locator('[data-action="activity"]').first().dispatchEvent("click");
+    await page.locator("#modal").getByText("API activity", {exact:true}).waitFor();
     assert(!(await page.locator('#modal').innerText()).includes("sig="));
     await page.locator('#modal [data-action="close-modal"]').first().click();
     await page.goto(origin + "#/library", {waitUntil: "domcontentloaded"});
