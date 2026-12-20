@@ -253,7 +253,7 @@ function viewLibrary() {
       <span class="eyebrow">A shared practice room</span>
       <h1>Practice together.</h1>
       <p class="lead">Staff scores, demonstration videos and your teacher's notes — one calm place for the whole lesson.</p>
-      <div class="hero-actions">${cta}${u ? `<a class="btn ghost big" href="${isAdmin() ? "#/admin" : "#/studio"}">${isTeacher() ? "Open your studio" : isStudent() ? "Your assignments" : "Admin desk"}</a>` : `<button class="btn ghost big" data-action="open-auth">Sign in</button>`}</div>
+      <div class="hero-actions">${cta}${u ? `<a class="btn ghost big" href="${isAdmin() ? "#/admin" : "#/studio"}">${isTeacher() ? "Open your studio" : isStudent() ? "Your assignments" : "Admin desk"}</a>` : ""}</div>
     </div>
     <aside class="hero-panel">
       <strong>${state.scores.length} piece${state.scores.length === 1 ? "" : "s"} in the library</strong>
