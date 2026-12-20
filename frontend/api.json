@@ -23,5 +23,11 @@
     "submission-video": "GET /teaching/submission-video/{id} (two-minute SAS)",
     "notifications": "GET /teaching/notifications; PUT|DELETE /teaching/notifications/{id}",
     "auth": "POST /auth/register, POST /auth/login, GET /auth/me"
+  },
+  "access": {
+    "PUBLIC": "Visible to everyone, including guests. Owners and admins moderate public scores.",
+    "PRIVATE": "Uploader only, including private demonstrations.",
+    "homework": "Assigned teacher and student only. Administrators are excluded.",
+    "translate": "Pass an authorised assignment id and kind=assignment to translate an annotation."
   }
 }

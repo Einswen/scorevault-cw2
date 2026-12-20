@@ -20,10 +20,10 @@ def _url(env_name, ident=None):
     return template
 
 
-def call(env_name, method, ident=None, payload=None, expected=(200, 201, 204)):
+def call(env_name, method, ident=None, payload=None, expected=(200, 201, 204), params=None):
     url = _url(env_name, ident)
     try:
-        response = requests.request(method, url, json=payload, timeout=(8, 70), allow_redirects=False)
+        response = requests.request(method, url, params=params, json=payload, timeout=(8, 70), allow_redirects=False)
     except requests.RequestException:
         raise Problem(502, 'Classroom service did not respond. Refresh and try again.') from None
     if response.status_code == 404:
@@ -43,11 +43,13 @@ def call(env_name, method, ident=None, payload=None, expected=(200, 201, 204)):
     return data
 
 
-def lists():
-    data = call('CLASSROOM_RAA_URL', 'GET', expected=(200,))
+def lists(kind=None):
+    if kind not in (None, 'user', 'binding', 'assignment', 'submission', 'notification'):
+        raise ValueError('Unknown record type')
+    data = call('CLASSROOM_RAA_URL', 'GET', expected=(200,), params={'kind':kind} if kind else None)
     if not isinstance(data.get('value'), list):
         raise Problem(502, 'Invalid classroom listing.')
-    return data['value']
+    return [row for row in data['value'] if kind is None or row.get('kind') == kind]
 
 
 def get(ident):
@@ -87,9 +89,9 @@ def record(row):
         payload = {}
     if not isinstance(payload, dict):
         payload = {}
-    data = {'id': row.get('id'), 'kind': row.get('kind'), 'owner_id': row.get('owner_id'),
+    data = {**payload, 'id': row.get('id'), 'kind': row.get('kind'), 'owner_id': row.get('owner_id'),
             'ref_id': row.get('ref_id'), 'status': row.get('status'),
-            'created_at': row.get('created_at'), 'updated_at': row.get('updated_at'), **payload}
+            'created_at': row.get('created_at'), 'updated_at': row.get('updated_at')}
     if row.get('file_name'):
         data['file_name'] = row['file_name']
         data['has_file'] = bool(row.get('blob_path') and row.get('file_sha256'))

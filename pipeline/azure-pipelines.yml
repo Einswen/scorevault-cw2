@@ -23,20 +23,12 @@ steps:
       python3 -m compileall -q scripts functions/catalogue functions/shared functions/translate functions/stats functions/auth functions/teaching
       if [ -n "$SV_PYTHON" ]; then
         "$SV_PYTHON" scripts/deploy_workflows.py
+        "$SV_PYTHON" scripts/deploy_classroom.py
         PYTHONPATH="functions:$SV_PACKAGES" "$SV_PYTHON" -m unittest discover -s tests -v
       else
         echo "Run scripts/agent_once.sh on the configured Mac for the Python suite and release."
       fi
     displayName: Check workflow exports and service contracts
-
-  - script: |
-      set -e
-      if [ -n "$SV_RELEASE_SHA" ] && [ "$SV_RELEASE_SHA" = "$BUILD_SOURCEVERSION" ]; then
-        NODE_PATH="$SV_UI_MODULES" CHROMIUM_PATH="$SV_BROWSER" node tests/ui.cjs
-      else
-        echo "No release requested. Browser checks run on the configured release agent."
-      fi
-    displayName: Test desktop and mobile workflows before release
 
   - task: PublishBuildArtifacts@1
     displayName: Publish scorevault-site
@@ -52,3 +44,12 @@ steps:
         echo "Build only. This agent session is not pinned to this commit."
       fi
     displayName: Deploy approved main revision to Azure Storage and verify bytes
+
+  - script: |
+      set -e
+      if [ -n "$SV_RELEASE_SHA" ] && [ "$SV_RELEASE_SHA" = "$BUILD_SOURCEVERSION" ] && [ "$BUILD_SOURCEBRANCH" = "refs/heads/main" ]; then
+        NODE_PATH="$SV_UI_MODULES" CHROMIUM_PATH="$SV_BROWSER" node tests/ui.cjs
+      else
+        echo "No release requested. Browser checks run on the configured release agent."
+      fi
+    displayName: Test desktop and mobile workflows after deployment

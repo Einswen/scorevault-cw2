@@ -13,15 +13,15 @@ Demo credentials are kept **locally** in `../CW2_演示账号.txt` (not committe
 ## What the product does
 
 - **Accounts and roles** — teacher, student, administrator. `users` rows live in `dbo.classroom` with PBKDF2 password hashes; the API returns a signed 30-day bearer token (HMAC-SHA256, `SESSION_SECRET`).
-- **Share scores** — any signed-in user uploads a PDF/image staff score and optional demonstration video. The uploader can edit or delete their own score; the administrator can edit or delete anyone's. (Teachers also keep access to the old pre-2026 rows that have no owner.)
+- Anyone can view public scores and public demos. Only the uploader can open private files. Administrators moderate public scores and have no access to assignments, submissions, feedback or private uploads.
 - **Bind to a teacher** — a student enters the teacher's email to send a request; the teacher accepts or declines in Studio. Notifications are created for both sides.
 - **Homework with annotations** — the teacher opens a score → “Assign as homework”, chooses a bound student, writes an annotation and a due date. The student sees it on Notifications and in Studio.
 - **Performance hand-in** — the student opens the assignment, sees the annotation and staff score, uploads one MP4/WebM performance (≤12 MiB). The teacher plays it from Studio and sends feedback. The submission link is a two-minute, read-only SAS for that single object.
 - **Notifications** — assignment, submission, feedback and binding events. Mark one or all as read; clicking a notification opens the related assignment.
 - **Metronome** — Web Audio click, 40–220 BPM, 2/3/4/6 beats per bar, accent on beat one, tap tempo.
 - **Tuner** — microphone pitch detection (autocorrelation) with note name, frequency and cents meter. Audio is processed in the browser and never uploaded.
-- **Staff notation only** — the library is seeded with two Public-domain Wikimedia Commons pairs (Ave Maria · Schubert; Ogrodzie Oliwny · E minor) with a staff PDF and a synchronised keyboard demo video. Sources and licences are in `../CW2_需求分析/候选素材/来源与许可.md`; the score page shows the rights basis.
-- **Translator** — the “Translate notes” control on a score page calls the Azure AI Translator-backed Function for the saved description.
+- Six staff editions include synchronised visualisations and piano performances. The edition and recording links appear with the individual score.
+- Azure AI Translator translates a saved practice note or a private annotation for the assigned teacher or student. The original remains unchanged.
 
 ## Azure architecture
 
@@ -35,7 +35,7 @@ Demo credentials are kept **locally** in `../CW2_演示账号.txt` (not committe
 | Logic Apps — 6 classroom workflows `classroom_raa/cia/ria/uia/dia/upload` | teaching-layer CRUD and submission file upload |
 | Azure Functions (Python) — `catalogue`, `auth`, `teaching`, `translate`, `stats` | HTTP API, ownership checks, SAS issuing, password hashing, tokens, translation |
 | Azure AI Translator | advanced feature: translates the saved practice notes |
-| Azure DevOps pipeline + GitHub | CI build and site/function release (see `pipeline/azure-pipelines.yml`) |
+| Azure DevOps pipeline + GitHub | CI build and approved static release with post-deployment browser checks (see `pipeline/azure-pipelines.yml`) |
 
 New: `functions/auth/__init__.py`, `functions/teaching/__init__.py`, `functions/shared/accounts.py`, `functions/shared/classroom.py`, `scripts/workflows_classroom.py`, `scripts/deploy_classroom.py`.
 The old `TEACHER_HASH` studio key still opens the scores endpoints for compatibility, but the UI is account-based.
@@ -60,12 +60,12 @@ Teaching: `POST /auth/register | /auth/login`, `GET /auth/me`, `GET /teaching/us
 
 ## Scope and limits
 
-Uploads have basic format/size checks (score ≤6 MiB, video ≤12 MiB because JSON base64 passes through the Function). No malware scanning. Rights references are what the uploader asserts, not legal verification. One submission is accepted per assignment (no resubmission). Announcements are only stored for the recipient; there is no e-mail. Only demo with non-sensitive content.
+Scores are limited to 6 MiB and recordings to 12 MiB. Base64 adds about a third to request size. One published submission per assignment is enforced by a filtered SQL index. An interrupted upload may leave an unpublished record or blob requiring reconciliation. Rights references are supplied by uploaders. Queries restrict classroom rows by kind before participant filtering in Functions. Large deployments would need indexed participant queries and pagination. A previously issued read token remains valid for up to two minutes.
 
 ## AI assistance and sources
 
-DeepSeek (this session) implemented the teaching layer, new UI and deployment; earlier iterations were assisted by OpenAI Codex. The student should check the implementation and present the demonstration in their own words.
+DeepSeek assisted with the teaching layer, interface and deployment. OpenAI Codex assisted with implementation, access control, data recovery, tests, Azure deployment, recording preparation and narration.
 
 - Ulster University (2026) *COM682 Cloud Native Development, Coursework 2 brief and assessment rubric*, and *Module Guide 2026–27*. [Blackboard course](https://learning.ulster.ac.uk/ultra/courses/_415226_1/outline).
 - Microsoft: [Logic Apps request triggers](https://learn.microsoft.com/en-us/azure/logic-apps/logic-apps-http-endpoint), [logic apps error handling](https://learn.microsoft.com/en-us/azure/logic-apps/error-exception-handling), [scoped Blob SAS](https://learn.microsoft.com/en-us/azure/storage/blobs/sas-service-create-python), [workflow security](https://learn.microsoft.com/en-us/azure/logic-apps/set-up-security-permissions).
-- Wikimedia Commons: File:Ave Maria F.Schubert C major.pdf / .webm; File:Ogrodzie Oliwny E minor.pdf / .webm — Public domain.
+- Stanisław Ubermanowicz, [Ave Maria](https://commons.wikimedia.org/wiki/File:Ave_Maria_F.Schubert_C_major.webm) and [Ogrodzie Oliwny](https://commons.wikimedia.org/wiki/File:Ogrodzie_Oliwny_E_minor.webm), staff editions and demonstrations, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), unchanged. Additional keyboard editions from Mutopia and piano recordings by KasraR on Commons, transcoded from OGV to MP4. See individual file links on the score pages.

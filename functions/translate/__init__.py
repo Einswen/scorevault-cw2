@@ -3,6 +3,10 @@ import os
 import azure.functions as func
 import requests
 
+from shared import classroom
+from shared.accounts import actor
+from shared.access import can_see, participant
+
 from shared.api import Problem, body, call, endpoint, response, score_id
 
 
@@ -12,10 +16,17 @@ def handle(req):
     if to not in ('zh-Hans', 'en', 'fr', 'es'):
         raise Problem(400, 'Unsupported target language.')
     ident = score_id(obj.get('id'))
-    row, trace = call('ria', ident)
-    if row.get('status') != 'READY':
-        raise Problem(404, 'Score not available.')
-    text = (row.get('description') or '').strip() or row['title']
+    who = actor(req)
+    if obj.get('kind') == 'assignment':
+        row = classroom.record(classroom.get(ident))
+        if row.get('kind') != 'assignment' or not participant(row, who):
+            raise Problem(404, 'Assignment not available.')
+        text, trace = row['annotation'], {'operation':'CLASSROOM_RIA'}
+    else:
+        row, trace = call('ria', ident)
+        if row.get('status') != 'READY' or not can_see(row, who):
+            raise Problem(404, 'Score not available.')
+        text = (row.get('description') or '').strip() or row['title']
     if not os.getenv('TRANSLATOR_KEY'):
         raise Problem(503, 'Translation service unavailable.')
     headers = {'Ocp-Apim-Subscription-Key': os.environ['TRANSLATOR_KEY'],

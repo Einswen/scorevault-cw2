@@ -356,3 +356,12 @@ input[type=range] { accent-color: var(--accent); width: 100%; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+.trace-list { max-height: 58vh; overflow: auto; margin-bottom: 1rem; }
+.trace-row { padding: 12px 8px; border-bottom: 1px solid var(--line); }
+.trace-row summary { cursor: pointer; font-size: 15px; font-variant-numeric: tabular-nums; }
+.trace-row span { float: right; color: var(--accent); font-weight: 600; }
+.trace-row code, .trace-row small { display: block; overflow-wrap: anywhere; margin: 8px 0; }
+.trace-row code { background: var(--accent-soft); padding: 9px; border-radius: 8px; }
+.rights { overflow-wrap: anywhere; }
+.sidebar-foot > .link-quiet { margin-bottom: 12px; }

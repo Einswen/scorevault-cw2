@@ -14,7 +14,7 @@ This starts a billed Basic SQL session if needed, records its database ID, creat
 
 The existing SQL credentials are in the ignored local environment file. The three demo accounts live only in the local `../CW2_演示账号.txt`; the site does not display them. The older studio key in `.local/teacher.key` is still accepted by the scores API but no longer asked for on screen. Keep credentials and every signed URL off screen.
 
-The library is seeded with the Public-domain staff pairs under `../CW2_需求分析/候选素材/` (Ave Maria, Ogrodzie Oliwny) — both score PDF and demo video. The old `demo/Window-Light` files are numbered-notation study material from the previous version: do not upload them to the new library (the brief asks for five-line staff notation). Historical placeholder rows were removed. The current workflow trigger is named library and all signed callbacks are resolved on the server.
+The library includes CC BY 4.0 arrangements and public-domain keyboard editions. See README and the credits attached to each score.
 
 ## Check and stop
 
@@ -23,6 +23,6 @@ The library is seeded with the Public-domain staff pairs under `../CW2_需求分
 CW2_TEMP_SQL_RULE=1 ./scripts/pause_after_recording.sh --backup-and-remove-session-db
 ```
 
-The explicit stop command checks the unique database ID, stops the Function App, reads every score twice, compares the backup against the second read, then removes only the database created by the start command. It retains SQL Server, both original containers and the new private library. If validation fails, the database remains billed. Inspect the error and finish the backup before retrying. A SQL metadata backup does not contain the file bytes.
+The stop command checks database identity, stops Functions, takes two matching SQL snapshots of dbo.scores and dbo.classroom, saves an owner-only local backup and removes only the session database. Keep the private library container and the ignored .local directory. Restore both tables with their original identities before serving traffic.
 
 The dated JSON and `.local/latest.json` are private local restore files. The SQL client environment requires Python 3.11, python-tds, pyOpenSSL and certifi. The admin environment requires Azure CLI with Azure DevOps, azure-storage-blob and requests.

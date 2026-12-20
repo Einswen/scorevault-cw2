@@ -5,7 +5,7 @@ from shared.api import Problem, body, endpoint, response
 
 
 def users():
-    return classroom.records([r for r in classroom.lists() if r.get('kind') == 'user'])
+    return classroom.records([r for r in classroom.lists('user') if r.get('kind') == 'user'])
 
 
 def find(email):

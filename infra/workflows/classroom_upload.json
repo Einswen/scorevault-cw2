@@ -76,7 +76,7 @@
         "path": "/datasets/default/files",
         "queries": {
           "folderPath": "library",
-          "name": "@{concat(string(body('Insert_row')['id']), '/video/', triggerBody()?['file_name'])}"
+          "name": "@{concat('submissions/', string(body('Insert_row')['id']), '/video/', triggerBody()?['file_name'])}"
         },
         "body": "@base64ToBinary(triggerBody()['file_content'])"
       },
@@ -97,7 +97,8 @@
         "method": "patch",
         "path": "/v2/datasets/default,default/tables/@{encodeURIComponent(encodeURIComponent('[dbo].[classroom]'))}/items/@{body('Insert_row')['id']}",
         "body": {
-          "blob_path": "@{concat('library/', string(body('Insert_row')['id']), '/video/', triggerBody()?['file_name'])}",
+          "status": "submitted",
+          "blob_path": "@{concat('library/submissions/', string(body('Insert_row')['id']), '/video/', triggerBody()?['file_name'])}",
           "file_sha256": "@triggerBody()?['file_sha256']",
           "file_bytes": "@triggerBody()?['file_bytes']",
           "updated_at": "@utcNow()"

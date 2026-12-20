@@ -1,26 +1,17 @@
 import azure.functions as func
 
 from shared.accounts import actor
-from shared.api import Problem, body, call, catalogue, endpoint, public_fields, response, score_id
+from shared.api import Problem, body, call, catalogue, endpoint, response, score_id
 from shared.media import attachment, issue, metadata, rights, verify_files
 
 
-def can_manage(row, who):
-    if not who:
-        return False
-    if who.get('role') == 'admin':
-        return True
-    if row.get('owner_id') is None:
-        return who.get('role') == 'teacher'
-    return row.get('owner_id') == who.get('id')
+from shared import classroom
+from shared.access import owns, can_manage, can_see, present
 
 
-def can_see(row, who):
-    if who and (who.get('role') in ('teacher', 'admin') or row.get('owner_id') == who.get('id')):
-        return True
-    if row.get('status') != 'READY':
-        return False
-    return row.get('score_access') == 'PUBLIC'
+def protect_assignments(ident):
+    if any(r.get("kind") == "assignment" and r.get("ref_id") == ident for r in classroom.lists("assignment")):
+        raise Problem(409, "This score is assigned. Remove the linked homework before deleting or hiding it.")
 
 
 def handle(req):
@@ -34,7 +25,7 @@ def handle(req):
         if req.method == 'GET':
             items, trace = catalogue(editor)
             visible = [s for s in items if can_see(s, who)]
-            return response({'value': [public_fields(s, editor) for s in visible],
+            return response({'value': [present(s, who) for s in visible],
                              'signed_in': editor, 'trace': trace})
         if req.method == 'POST':
             obj = body(req)
@@ -47,8 +38,8 @@ def handle(req):
             if not who:
                 raise Problem(403, 'Only the owner or an administrator can check stored files.')
             row, trace = call('ria', ident)
-            if not can_manage(row, who):
-                raise Problem(403, 'Only the owner or an administrator can check stored files.')
+            if not owns(row, who):
+                raise Problem(403, 'Only the owner can verify stored files.')
             return response({**verify_files(row), 'trace': trace})
         if kind and kind not in ('score', 'video'):
             raise Problem(404, 'Unknown file type.')
@@ -56,25 +47,36 @@ def handle(req):
             row, trace = call('ria', ident)
             if not can_see(row, who):
                 raise Problem(404, 'Score not found.')
-            data = issue(row, kind, bool(who)) if kind else public_fields(row, editor)
+            data = issue(row, kind, owns(row, who)) if kind else present(row, who)
             return response({**data, 'trace': trace})
         if req.method == 'POST' and kind == 'video':
             row, _ = call('ria', ident)
-            if not can_manage(row, who):
-                raise Problem(403, 'Only the owner or an administrator can add a demonstration.')
+            if not owns(row, who):
+                raise Problem(403, 'Only the owner can add a demonstration.')
             obj = body(req)
+            if row.get('score_access') == 'PRIVATE':
+                obj['video_access'] = 'PRIVATE'
             result, trace = call('vup', ident, {**rights(obj, 'video'), **attachment(obj, 'video')})
             return response({'id': result['id'], 'trace': trace})
         if req.method == 'PUT' and not kind:
             row, _ = call('ria', ident)
             if not can_manage(row, who):
                 raise Problem(403, 'Only the owner or an administrator can edit this score.')
-            result, trace = call('uia', ident, metadata(body(req), row))
+            obj = body(req)
+            if not owns(row, who):
+                if obj.get('score_access') != 'PUBLIC':
+                    raise Problem(403, 'Only the owner can change visibility.')
+                for key in ('video_license', 'video_access', 'video_evidence'):
+                    obj.pop(key, None)
+            if row.get('score_access') == 'PUBLIC' and obj.get('score_access') == 'PRIVATE':
+                protect_assignments(ident)
+            result, trace = call('uia', ident, metadata(obj, row))
             return response({'id': result['id'], 'trace': trace})
         if req.method == 'DELETE' and not kind:
             row, _ = call('ria', ident)
             if not can_manage(row, who):
                 raise Problem(403, 'Only the owner or an administrator can delete this score.')
+            protect_assignments(ident)
             _, trace = call('dia', ident)
             # A 204 carries no JSON body. Export only the query-free workflow path and run ID.
             reply = response(status=204)

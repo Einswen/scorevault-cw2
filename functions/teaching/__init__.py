@@ -4,14 +4,15 @@ import azure.functions as func
 from azure.storage.blob import BlobClient, BlobSasPermissions, generate_blob_sas
 
 from shared import accounts, classroom
+from shared.access import participant, public
 from shared.api import Problem, body, call, endpoint, response, score_id
 from shared.media import attachment
 
-TYPES = {'mp4': 'video/mp4'}
+TYPES = {'mp4': 'video/mp4', 'webm': 'video/webm'}
 
 
-def all_records():
-    return classroom.records(classroom.lists())
+def all_records(kind):
+    return classroom.records(classroom.lists(kind))
 
 
 def user_map(rows):
@@ -22,21 +23,6 @@ def actor_or_401(req):
     return accounts.require_actor(req)
 
 
-def enrich(records, users):
-    for r in records:
-        if r.get('kind') == 'binding':
-            r['student_name'] = (users.get(r['owner_id']) or {}).get('name', 'Student')
-            r['teacher_name'] = (users.get(r['ref_id']) or {}).get('name', 'Teacher')
-        elif r.get('kind') == 'assignment':
-            r['teacher_name'] = (users.get(r.get('teacher_id')) or {}).get('name',
-                                                                         (users.get(r['owner_id']) or {}).get('name', 'Teacher'))
-            r['student_name'] = (users.get(r.get('student_id')) or {}).get('name', 'Student')
-        elif r.get('kind') == 'submission':
-            r['student_name'] = (users.get(r.get('student_id')) or {}).get('name', 'Student')
-            r['teacher_name'] = (users.get(r.get('teacher_id')) or {}).get('name', 'Teacher')
-    return records
-
-
 def notification(user_id, text, category, ref_id):
     classroom.create('notification', owner_id=user_id, ref_id=ref_id, status='unread',
                      payload={'text': text, 'category': category, 'read': False})
@@ -45,10 +31,19 @@ def notification(user_id, text, category, ref_id):
 def handle(req):
     who = actor_or_401(req)
     uid, role = who.get('id'), who.get('role')
-    rows = all_records()
-    users = user_map(rows)
     kind = req.route_params.get('kind')
     ident = req.route_params.get('id')
+    if uid is None or (role == 'admin' and kind not in ('users', 'notifications')):
+        raise Problem(403, 'Teaching records are private to the student and teacher.')
+    if kind == 'users' and role != 'admin':
+        raise Problem(403, 'Only administrators can view the directory.')
+    directory = kind == 'users' or (req.method == 'POST' and kind in ('assignments', 'bindings'))
+    users = user_map(all_records('user')) if directory else {}
+    rows = []
+    if req.method == 'GET' and kind in ('bindings','assignments','submissions','notifications'):
+        rows = all_records(kind[:-1])
+    elif req.method == 'POST' and kind in ('assignments','bindings','submissions'):
+        rows = all_records('submission' if kind == 'submissions' else 'binding')
 
     if req.method == 'GET':
         if kind == 'users':
@@ -57,17 +52,16 @@ def handle(req):
                                        for u in users.values()]})
         if kind == 'bindings':
             data = [r for r in rows if r.get('kind') == 'binding' and
-                    (role == 'admin' or r.get('owner_id') == uid or r.get('ref_id') == uid)]
-            return response({'value': enrich(data, users)})
+                    (r.get('owner_id') == uid or r.get('ref_id') == uid)]
+            return response({'value': data})
         if kind == 'assignments':
             data = [r for r in rows if r.get('kind') == 'assignment' and
-                    (role == 'admin' or (role == 'teacher' and r.get('owner_id') == uid) or
-                     r.get('student_id') == uid)]
-            return response({'value': enrich(data, users)})
+                    participant(r, who)]
+            return response({'value': data})
         if kind == 'submissions':
             data = [r for r in rows if r.get('kind') == 'submission' and
-                    (role == 'admin' or r.get('owner_id') == uid or r.get('teacher_id') == uid)]
-            return response({'value': enrich(data, users)})
+                    r.get('status') in ('submitted', 'reviewed') and r.get('has_file') and participant(r, who)]
+            return response({'value': data})
         if kind == 'notifications':
             data = [r for r in rows if r.get('kind') == 'notification' and r.get('owner_id') == uid]
             data.sort(key=lambda r: r.get('id') or 0, reverse=True)
@@ -77,11 +71,12 @@ def handle(req):
             record = classroom.record(row)
             if record.get('kind') != 'submission':
                 raise Problem(404, 'Recording not found.')
-            if not (role == 'admin' or record.get('owner_id') == uid or record.get('teacher_id') == uid):
+            if not participant(record, who):
                 raise Problem(403, 'Only the student or their teacher can open this recording.')
             name = row.get('file_name')
             blob_path = row.get('blob_path') or ''
-            if not name or not blob_path.startswith('library/') or not row.get('file_sha256'):
+            if not name or blob_path not in (f'library/submissions/{int(ident)}/video/{name}',
+                                         f'library/{int(ident)}/video/{name}') or not row.get('file_sha256'):
                 raise Problem(404, 'Recording is unavailable.')
             path = blob_path[len('library/'):]
             blob = BlobClient.from_connection_string(__import__('os').environ['AzureWebJobsStorage'], 'library', path,
@@ -106,7 +101,7 @@ def handle(req):
                             if (u.get('email') or '').lower() == str(data.get('teacher_email') or '').strip().lower()), None)
             if not teacher or teacher.get('role') != 'teacher':
                 raise Problem(422, 'No teacher uses that email.')
-            if any(r.get('kind') == 'binding' and r.get('owner_id') == uid and r.get('ref_id') == teacher['id']
+            if any(r.get('kind') == 'binding' and r.get('owner_id') == uid and r.get('ref_id') == teacher['id'] and r.get('status') != 'declined'
                    for r in rows):
                 raise Problem(409, 'You already have a link with this teacher.')
             result = classroom.create('binding', owner_id=uid, ref_id=teacher['id'], status='pending', payload={
@@ -117,7 +112,7 @@ def handle(req):
             return response({'id': int(result['id'])}, 201)
 
         if kind == 'assignments':
-            if role not in ('teacher', 'admin'):
+            if role != 'teacher':
                 raise Problem(403, 'Only a teacher can assign homework.')
             try:
                 student_id = int(data.get('student_id'))
@@ -127,7 +122,7 @@ def handle(req):
             student = users.get(student_id)
             if not student or student.get('role') != 'student':
                 raise Problem(422, 'Choose a student account.')
-            if role == 'teacher' and not any(r.get('kind') == 'binding' and r.get('status') == 'active'
+            if not any(r.get('kind') == 'binding' and r.get('status') == 'active'
                                              and r.get('owner_id') == student_id and r.get('ref_id') == uid for r in rows):
                 raise Problem(403, 'That student is not linked to you.')
             annotation = str(data.get('annotation') or '').strip()
@@ -137,8 +132,8 @@ def handle(req):
                 score_row, _ = call('ria', score)
             except Problem:
                 raise Problem(404, 'Score not found.')
-            if score_row.get('status') != 'READY':
-                raise Problem(409, 'Choose a published score.')
+            if not public(score_row):
+                raise Problem(409, 'Only public scores can be assigned.')
             payload = {'student_id': student_id, 'student_name': student.get('name'),
                        'teacher_id': uid, 'teacher_name': who.get('name'), 'annotation': annotation,
                        'due_at': str(data.get('due_at') or '')[:40], 'score_title': score_row.get('title'),
@@ -160,7 +155,8 @@ def handle(req):
             assignment = classroom.record(assignment_row)
             if assignment.get('kind') != 'assignment' or assignment.get('student_id') != uid:
                 raise Problem(404, 'Assignment not found.')
-            if any(r.get('kind') == 'submission' and r.get('ref_id') == assignment_id for r in rows):
+            if any(r.get('kind') == 'submission' and r.get('ref_id') == assignment_id
+                   and r.get('has_file') for r in rows):
                 raise Problem(409, 'You already submitted this assignment.')
             meta = attachment(data, 'video')
             note = str(data.get('note') or '').strip()
@@ -170,7 +166,7 @@ def handle(req):
                        'student_id': uid, 'student_name': who.get('name'),
                        'score_id': assignment.get('ref_id'), 'score_title': assignment.get('score_title'),
                        'note': note, 'submitted_at': datetime.now(timezone.utc).isoformat()}
-            result = classroom.upload('submission', owner_id=uid, ref_id=assignment_id, status='submitted',
+            result = classroom.upload('submission', owner_id=uid, ref_id=assignment_id, status='uploading',
                                       payload=payload, **meta)
             classroom.update(assignment_id, status='submitted')
             if assignment.get('teacher_id'):
@@ -188,18 +184,18 @@ def handle(req):
         data = body(req)
 
         if record.get('kind') == 'binding' and kind == 'bindings':
-            if role not in ('teacher', 'admin') or (role != 'admin' and record.get('ref_id') != uid):
+            if role != 'teacher' or record.get('ref_id') != uid:
                 raise Problem(403, 'Only the teacher can answer a request.')
             status = data.get('status')
             if status not in ('active', 'declined'):
                 raise Problem(422, 'Choose accept or decline.')
             classroom.update(ident, status=status)
-            if status == 'active':
+            if status == 'active' and record.get('status') != 'active':
                 notification(record.get('owner_id'), f"{who.get('name')} accepted your request.", 'binding', ident)
             return response({'id': ident, 'status': status})
 
         if record.get('kind') == 'assignment' and kind == 'assignments':
-            if role != 'admin' and (role != 'teacher' or record.get('owner_id') != uid):
+            if role != 'teacher' or record.get('owner_id') != uid:
                 raise Problem(403, 'Only the teacher who set it can change it.')
             if 'annotation' in data:
                 annotation = str(data.get('annotation') or '').strip()
@@ -212,14 +208,15 @@ def handle(req):
             return response({'id': ident})
 
         if record.get('kind') == 'submission' and kind == 'submissions':
-            if role != 'admin' and record.get('teacher_id') != uid:
+            if role != 'teacher' or not participant(record, who) or not record.get('has_file'):
                 raise Problem(403, 'Only the teacher can give feedback.')
             feedback = str(data.get('feedback') or '').strip()
-            if len(feedback) > 2000:
+            if not feedback or len(feedback) > 2000:
                 raise Problem(422, 'Keep the feedback under 2000 characters.')
             record['feedback'] = feedback
             record['reviewed_at'] = datetime.now(timezone.utc).isoformat()
             classroom.update(ident, payload=record, status='reviewed')
+            classroom.update(record['ref_id'], status='reviewed')
             if record.get('owner_id'):
                 notification(record['owner_id'], f"Your teacher reviewed “{record.get('score_title')}”.", 'feedback', ident)
             return response({'id': ident})
@@ -238,10 +235,10 @@ def handle(req):
         row = classroom.get(ident)
         record = classroom.record(row)
         if kind == 'bindings' and record.get('kind') == 'binding':
-            if role != 'admin' and uid not in (record.get('owner_id'), record.get('ref_id')):
+            if uid not in (record.get('owner_id'), record.get('ref_id')):
                 raise Problem(403, 'Only the linked accounts can remove this link.')
         elif kind == 'assignments' and record.get('kind') == 'assignment':
-            if role != 'admin' and (role != 'teacher' or record.get('owner_id') != uid):
+            if role != 'teacher' or record.get('owner_id') != uid:
                 raise Problem(403, 'Only the teacher who set it can remove it.')
         elif kind == 'notifications' and record.get('kind') == 'notification':
             if record.get('owner_id') != uid:

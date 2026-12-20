@@ -105,7 +105,8 @@ def run():
         rows = check('GET','scores',200)['value']
         assert len(rows) == len(baseline)+1 and any(r['title']==title for r in rows)
         row = check('GET',path,200)
-        assert row['title']==title and row['score_verified'] and row['video_verified']
+        assert row['title']==title and row['score_verified'] and not row['video_verified']
+        assert 'video_file_name' not in row
         assert 'score_evidence' not in row and 'score_blob_path' not in row
         check('GET',path+'/check',403)
         report = check('GET',path+'/check',200,teacher=True)
@@ -123,7 +124,8 @@ def run():
         readback = check('GET',path,200)
         assert readback['difficulty']==3 and readback['updated_at'] != row['updated_at']
         # Keep file identities across the metadata update and read the new bilingual cue.
-        assert all(readback[k+'_sha256']==row[k+'_sha256'] for k in ('score','video'))
+        assert readback['score_sha256'] == row['score_sha256']
+        assert check('GET',path,200,teacher=True)['video_sha256'] == report['files'][1]['expected_sha256']
         assert readback['description']==meta['description']
         stats = check('GET','stats',200)
         assert stats['total']==len(rows) and stats['with_demo']>=1

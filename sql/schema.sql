@@ -55,3 +55,9 @@ GO
 IF COL_LENGTH('dbo.scores','owner_id') IS NULL
     ALTER TABLE dbo.scores ADD owner_id INT NULL;
 GO
+
+-- An upload is published only once. Interrupted 'uploading' rows do not block retries.
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID('dbo.classroom') AND name='uq_published_submission')
+    CREATE UNIQUE INDEX uq_published_submission ON dbo.classroom(ref_id)
+    WHERE kind='submission' AND blob_path IS NOT NULL;
+GO

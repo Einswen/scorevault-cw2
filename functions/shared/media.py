@@ -53,7 +53,9 @@ def metadata(obj, current=None):
         if 'file_content' in obj or 'file_name' in obj:
             raise Problem(400, 'PUT updates metadata only.')
         if current.get('video_file_name'):
-            result.update(rights(obj, 'video'))
+            result.update(rights({**current, **obj}, 'video'))
+            if result['score_access'] == 'PRIVATE':
+                result['video_access'] = 'PRIVATE'
         else:
             result.update(video_license=None, video_access='PRIVATE', video_evidence=None)
     return result
@@ -91,14 +93,14 @@ def attachment(obj, kind):
             'file_sha256': hashlib.sha256(raw).hexdigest()}
 
 
-def asset(row, kind, is_teacher):
+def asset(row, kind, is_owner):
     ident = int(row['id'])
     name = row.get(kind + '_file_name')
     if not name or row.get('status') != 'READY':
         raise Problem(404, 'File is not available.')
-    if not is_teacher and row.get(kind + '_access') != 'PUBLIC':
+    if not is_owner and row.get(kind + '_access') != 'PUBLIC':
         logging.info("ACCESS_DENIED id=%s asset=%s", ident, kind)
-        raise Problem(403, 'Only the teacher can open this file.')
+        raise Problem(403, 'Only the uploader can open this file.')
     path = f'{ident}/{kind}/{name}'
     if (row.get(kind + '_blob_path') != 'library/' + path or not row.get(kind + '_evidence')
             or not row.get(kind + '_sha256') or not row.get(kind + '_bytes')
@@ -140,8 +142,8 @@ def verify_files(row):
     return {'id': int(row['id']), 'files': results, 'checked_at': datetime.now(timezone.utc).isoformat()}
 
 
-def issue(row, kind, is_teacher):
-    blob, path, name = asset(row, kind, is_teacher)
+def issue(row, kind, is_owner):
+    blob, path, name = asset(row, kind, is_owner)
     ident = int(row['id'])
     if blob.get_blob_properties().size != row[kind + '_bytes']:
         raise Problem(409, 'File length does not match the catalogue.')
@@ -151,5 +153,5 @@ def issue(row, kind, is_teacher):
                               account_key=blob.credential.account_key, permission=BlobSasPermissions(read=True),
                               protocol='https', expiry=expires, content_type=TYPES[ext],
                               content_disposition='inline' if ext in ('.pdf','.mp4','.webm','.png','.jpg','.jpeg') else 'attachment')
-    logging.info("SAS_ISSUED id=%s asset=%s viewer=%s", ident, kind, 'teacher' if is_teacher else 'reader')
+    logging.info("SAS_ISSUED id=%s asset=%s viewer=%s", ident, kind, 'owner' if is_owner else 'reader')
     return {'url': blob.url + '?' + token, 'expires': expires.isoformat(), 'bytes': row[kind + '_bytes']}

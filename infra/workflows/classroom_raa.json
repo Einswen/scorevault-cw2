@@ -30,7 +30,8 @@
         "method": "get",
         "path": "/v2/datasets/default,default/tables/@{encodeURIComponent(encodeURIComponent('[dbo].[classroom]'))}/items",
         "queries": {
-          "$orderby": "id desc"
+          "$orderby": "id desc",
+          "$filter": "@if(contains(createArray('user','binding','assignment','submission','notification'),coalesce(triggerOutputs()?['queries']?['kind'],'')),concat('kind eq ''',triggerOutputs()?['queries']?['kind'],''''),'id gt 0')"
         }
       },
       "runAfter": {},

@@ -44,6 +44,15 @@ const state = {
 };
 
 /* ----------------------------- API ----------------------------- */
+const activity = [];
+function showActivity() {
+  const list = activity.map(e => `<details class="trace-row"><summary><b>${esc(e.method)}</b> /api/${esc(e.path)}
+    <span>${esc(e.operation)} · ${e.status}</span></summary>
+    <code>${esc(API)}/api/${esc(e.path)}</code>
+    ${e.uri ? `<small>Logic Apps · unsigned URI</small><code>${esc(e.uri)}</code>` : ""}
+    ${e.run ? `<small>Workflow run</small><code>${esc(e.run)}</code>` : ""}</details>`).join("");
+  openModal(`<div class="panel"><h2 id="modal-title">API activity</h2><p class="muted small">Recent score requests in this tab · Azure Functions</p><div class="trace-list">${list || "Open the library to start."}</div><button class="btn" data-action="close-modal">Close</button></div>`);
+}
 async function api(path, { method = "GET", body = null, auth = true } = {}) {
   const headers = {};
   if (body) headers["Content-Type"] = "application/json";
@@ -64,6 +73,14 @@ async function api(path, { method = "GET", body = null, auth = true } = {}) {
   }
   let data = null;
   if (res.status !== 204) { try { data = await res.json(); } catch { /* ignore */ } }
+  if (/^(scores|translate)(\/|$)/.test(path)) {
+    const trace = data?.trace || {};
+    const uri = (trace.uri || res.headers.get("X-Workflow-Uri") || "").split("?")[0];
+    const run = trace.run || res.headers.get("X-Workflow-Run") || "";
+    const operation = method === "DELETE" ? "DIA" : trace.operation || (path === "translate" ? "Translator" : "");
+    activity.unshift({method, path, status:res.status, uri, run, operation});
+    activity.length = Math.min(50, activity.length);
+  }
   if (!res.ok) {
     const err = new Error((data && data.error) || `Request failed (${res.status}).`);
     err.status = res.status;
@@ -134,9 +151,7 @@ const isAdmin = () => state.user && state.user.role === "admin";
 const isStudent = () => state.user && state.user.role === "student";
 function canManage(score) {
   if (!state.user) return false;
-  if (isAdmin()) return true;
-  if (score.owner_id === state.user.id) return true;
-  return score.owner_id == null && isTeacher();
+  return score.owner_id === state.user.id || (isAdmin() && score.score_access === "PUBLIC");
 }
 
 /* ----------------------------- modal ----------------------------- */
@@ -164,7 +179,7 @@ function sidebar() {
   const u = state.user;
   const unread = unreadCount();
   const links = [navLink("library", "Library", "book", "#/library")];
-  if (u) links.push(navLink("studio", "Studio", "users", "#/studio"));
+  if (u && !isAdmin()) links.push(navLink("studio", "Studio", "users", "#/studio"));
   if (u) links.push(navLink("notifications", "Notifications", "bell", "#/notifications", unread));
   if (isAdmin()) links.push(navLink("admin", "Admin", "shield", "#/admin"));
   return `<aside class="sidebar">
@@ -174,6 +189,7 @@ function sidebar() {
     </a>
     <nav class="nav" aria-label="Main">${links.join("")}</nav>
     <div class="sidebar-foot">
+      <button class="link-quiet" data-action="activity">API activity</button>
       ${u ? `<div class="who-card">
           <span class="avatar">${esc(initials(u.name))}</span>
           <div><div class="who-name">${esc(u.name)}</div><div class="who-role">${roleLabel(u.role)}</div></div>
@@ -219,7 +235,7 @@ function scoreCard(s) {
       ${[44, 58, 72, 86, 100].map(y => `<line x1="0" y1="${y}" x2="400" y2="${y}" stroke="rgba(40,70,50,.16)" stroke-width="1.3"/>`).join("")}
     </svg>
     <span class="cover-note" aria-hidden="true">${glyph}</span>
-    ${s.video_verified ? '<span class="pill green">▶ demo</span>' : ""}
+    ${s.score_access === "PRIVATE" ? '<span class="pill">Only me</span>' : s.video_verified ? '<span class="pill green">▶ demo</span>' : ""}
   </div>`;
   return `<button class="score-card" data-action="open-score" data-id="${Number(s.id)}" aria-label="Open ${esc(s.title)}">
     ${cover}
@@ -278,7 +294,7 @@ function viewLibrary() {
     </select>
   </div>
   <div class="score-grid" id="score-grid">${cards}</div>
-  <p class="muted small" style="margin-top:26px">Sample scores are public domain — from Wikimedia Commons.</p>`;
+  <p class="muted small" style="margin-top:26px">Sample editions from Wikimedia Commons and Mutopia. See each score for attribution.</p>`;
   shell(html, `<strong>Library</strong> · shared staff scores`);
   libraryList();
 }
@@ -301,6 +317,58 @@ async function viewScore() {
     shell(`<div class="empty">${esc(err.message)} <br><br><a class="btn ghost" href="#/library">Back to the library</a></div>`, "Library · missing");
   }
 }
+const editions = {
+  "e055eb60aa9c94829f9713016d3a06e34b3c8a98923781470778210b7e8e4622": [
+    "Stanisław Ubermanowicz",
+    "https://commons.wikimedia.org/wiki/File:Ave_Maria_F.Schubert_C_major.pdf",
+    "https://commons.wikimedia.org/wiki/File:Ave_Maria_F.Schubert_C_major.webm",
+    true
+  ],
+  "d75bda4069a8e9c0244a22f321b5c9721367d814d6d7c6452a279b4bd77ab0f6": [
+    "Stanisław Ubermanowicz",
+    "https://commons.wikimedia.org/wiki/File:Ogrodzie_Oliwny_E_minor.pdf",
+    "https://commons.wikimedia.org/wiki/File:Ogrodzie_Oliwny_E_minor.webm",
+    true
+  ],
+  "50c450e8c1ee68883b604549d1c7f05a79e98275c3c8b1901730a5139d1e1d43": [
+    "Mutopia Project · KasraR",
+    "https://www.ibiblio.org/pub/multimedia/mutopia/BachJS/BWVAnh113/anna-magdalena-03/anna-magdalena-03-a4.pdf",
+    "https://commons.wikimedia.org/wiki/File:Minuet-in-F-major-BWV-Anh113.ogv",
+    false
+  ],
+  "509ee7a96863b4e364478381e17919fd3d55418aadeca9be2a56cd96c11b4cd3": [
+    "Mutopia Project · KasraR",
+    "https://www.ibiblio.org/pub/multimedia/mutopia/BachJS/BWVAnh115/anna-magdalena-05/anna-magdalena-05-a4.pdf",
+    "https://commons.wikimedia.org/wiki/File:Minuet-G-minor-BWV-Anh-115.ogv",
+    false
+  ],
+  "0c56cc9f0850d41c03539e17d44fe8f2fc76831ac12f98fb015d7f50c4d13d85": [
+    "Mutopia Project · KasraR",
+    "https://www.ibiblio.org/pub/multimedia/mutopia/BachJS/BWVAnh116/anna-magdalena-07/anna-magdalena-07-a4.pdf",
+    "https://commons.wikimedia.org/wiki/File:Minuet-G-Major-BWV-Anh116.ogv",
+    false
+  ],
+  "d307f25882a0dfe45fc25ed6c9fc830ac38ddf8e71487e43f4b76c435f333452": [
+    "Mutopia Project · KasraR",
+    "https://www.ibiblio.org/pub/multimedia/mutopia/BachJS/BWVAnh126/anna-magdalena-22/anna-magdalena-22-a4.pdf",
+    "https://commons.wikimedia.org/wiki/File:Musette-D-Major-BWV-Anh126.ogv",
+    false
+  ],
+  "9999cf8f4cc1840bd5c53ef36108c78363d6566bd99619d4f33c16a7a30dd6d6": [
+    "Petzold · ed. Waldersee · KasraR",
+    "https://commons.wikimedia.org/wiki/File:IMSLP532968-PMLP357193-Pezold-BWV114a.pdf",
+    "https://commons.wikimedia.org/wiki/File:Minuet-G-Major-BWV-Anh-114.ogv",
+    false
+  ]
+};
+function credits(s) {
+  const edition = editions[s.score_sha256];
+  if (!edition) return "";
+  const [by, score, demo, attribution] = edition;
+  const link = (url, label) => `<a href="${url}" rel="noopener noreferrer" target="_blank">${label}</a>`;
+  return `<div class="rights">${esc(by)}<br>${link(score,"Edition")}${s.video_verified ? " · " + link(demo,"Reference performance") : ""}
+    · ${attribution ? link("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0") + " · unchanged" : "Public domain · video converted to MP4"}</div>`;
+}
 function renderScore() {
   const s = state.score;
   if (!s) return;
@@ -311,12 +379,14 @@ function renderScore() {
     : `<img alt="Staff score — ${esc(s.title)}" src="${esc(state.scoreUrl)}">`;
   const manage = canManage(s);
   const actions = [];
-  if (isTeacher() || isAdmin()) actions.push(`<button class="btn" data-action="assign" data-id="${Number(s.id)}">${icon("plus")} Assign as homework</button>`);
+  if (isTeacher() && s.score_access === "PUBLIC") actions.push(`<button class="btn" data-action="assign" data-id="${Number(s.id)}">${icon("plus")} Assign as homework</button>`);
   if (manage) actions.push(`<button class="btn ghost" data-action="edit-score" data-id="${Number(s.id)}">${icon("edit")} Edit</button>`);
   if (manage) actions.push(`<button class="btn ghost" data-action="delete-score" data-id="${Number(s.id)}">${icon("trash")} Delete</button>`);
+  const owner = state.user && state.user.id === s.owner_id;
+  if (owner) actions.push(`<button class="btn ghost" data-action="verify" data-id="${s.id}">Verify files</button>`);
   const video = state.demoUrl
     ? `<div class="panel"><div class="panel-label">Demonstration video</div><video class="demo-video" controls preload="metadata" src="${esc(state.demoUrl)}"></video><p class="muted small" style="margin-top:8px">${esc(s.video_file_name || "Teacher demonstration")}</p></div>`
-    : `<div class="panel"><div class="panel-label">Demonstration video</div><p class="muted">No demonstration video has been uploaded for this score yet.</p>${manage ? `<button class="btn ghost small" data-action="add-demo" data-id="${Number(s.id)}">${icon("upload")} Add a demonstration video</button>` : ""}</div>`;
+    : `<div class="panel"><div class="panel-label">Demonstration video</div><p class="muted">No demonstration video has been uploaded for this score yet.</p>${owner && !s.video_file_name ? `<button class="btn ghost small" data-action="add-demo" data-id="${Number(s.id)}">${icon("upload")} Add a demonstration video</button>` : ""}</div>`;
   const html = `
     <a class="back" href="#/library">${icon("back")} Back to the library</a>
     <div class="detail-head">
@@ -349,7 +419,7 @@ function renderScore() {
           </div>
           <div id="translation" class="annotation" hidden style="margin-top:10px"></div>
           <hr class="divider">
-          <div class="rights">${esc(s.license_type || "").replace("_", " ").toLowerCase()} · ${esc(s.score_access === "PUBLIC" ? "visible to everyone" : "restricted")}<br>${esc(s.score_evidence || "")}</div>
+          <div class="rights">${esc(s.license_type || "").replace("_", " ").toLowerCase()} · ${esc(s.score_access === "PUBLIC" ? "visible to everyone" : "restricted")}<br>${esc(s.score_evidence || "")}</div>${credits(s)}
         </div>
         ${video}
         <div class="panel">
@@ -367,7 +437,8 @@ function renderScore() {
 /* ----------------------------- upload / edit score ----------------------------- */
 function scoreFormModal(existing) {
   const s = existing || {};
-  openModal(`<form id="score-form" class="modal-form" novalidate>
+  const moderator = existing && state.user && state.user.id !== s.owner_id;
+  openModal(`<form id="score-form" data-edit-id="${s.id || ""}" class="modal-form" novalidate>
     <div class="modal-head"><h2 id="modal-title">${existing ? "Edit score" : "Upload a staff score"}</h2><button type="button" class="close-btn" data-action="close-modal" aria-label="Close">×</button></div>
     <div class="modal-body">
       <div class="grid-2">
@@ -387,21 +458,32 @@ function scoreFormModal(existing) {
       <div class="grid-2" style="margin-top:14px">
         <label class="field"><span>Rights basis</span><select class="plain" name="license_type">
           ${[["ORIGINAL", "Original work"], ["PUBLIC_DOMAIN", "Public domain"], ["LICENSED", "Licensed by the creator"]].map(([v, l]) => `<option value="${v}" ${s.license_type === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-        <label class="field"><span>Who can see this score?</span><select class="plain" name="score_access">
-          <option value="PUBLIC" ${s.score_access !== "PRIVATE" ? "selected" : ""}>Everyone in the library</option>
-          <option value="PRIVATE" ${s.score_access === "PRIVATE" ? "selected" : ""}>Only me and my teacher</option></select></label>
+        <label class="field"><span>Who can see this score?</span><select class="plain" name="score_access" ${moderator ? "disabled" : ""}>
+          <option value="PUBLIC" ${s.score_access !== "PRIVATE" ? "selected" : ""}>Public · anyone</option>
+          <option value="PRIVATE" ${s.score_access === "PRIVATE" ? "selected" : ""}>Private · only me</option></select></label>
       </div>
       <label class="field" style="margin-top:12px"><span>Rights reference *</span><input class="plain" name="score_evidence" required maxlength="200" placeholder="Creator, source link or permission note" value="${esc(s.score_evidence || "")}"></label>
-      ${existing || true ? `<div id="video-rights" hidden><div class="grid-2" style="margin-top:12px">
+      ${!existing || (s.video_file_name && !moderator) ? `<div id="video-rights" ${existing ? "" : "hidden"}><div class="grid-2" style="margin-top:12px">
         <label class="field"><span>Video rights basis</span><select class="plain" name="video_license"><option value="ORIGINAL">Original recording</option><option value="PUBLIC_DOMAIN">Public domain</option><option value="LICENSED">Licensed</option></select></label>
-        <label class="field"><span>Who can play the video?</span><select class="plain" name="video_access"><option value="PUBLIC">Everyone</option><option value="PRIVATE">Only me and my teacher</option></select></label>
-        <label class="field" style="grid-column:1/-1"><span>Video rights reference *</span><input class="plain" name="video_evidence" maxlength="200" placeholder="e.g. Wikimedia Commons · public domain"></label>
+        <label class="field"><span>Who can play the video?</span><select class="plain" name="video_access"><option value="PUBLIC">Public · anyone</option><option value="PRIVATE">Private · only me</option></select></label>
+        <label class="field" style="grid-column:1/-1"><span>Video rights reference *</span><input class="plain" name="video_evidence" maxlength="200" value="${esc(s.video_evidence || "")}" placeholder="Creator and source or permission"></label>
       </div></div>` : ""}
       <p class="form-error" id="score-error" role="alert"></p>
     </div>
     <div class="modal-foot"><button type="button" class="btn ghost" data-action="close-modal">Cancel</button><button class="btn" type="submit" id="score-submit">${existing ? "Save changes" : "Publish score"}</button></div>
   </form>`);
-  $("#score-file") && $("#score-file").addEventListener("change", toggleVideoRights);
+  const form = $("#score-form");
+  if (form.elements.video_access) {
+    form.elements.video_access.value = s.video_access || "PUBLIC";
+    form.elements.video_license.value = s.video_license || "ORIGINAL";
+    const sync = () => {
+      const hidden = form.elements.score_access.value === "PRIVATE";
+      if (hidden) form.elements.video_access.value = "PRIVATE";
+      form.elements.video_access.disabled = hidden;
+    };
+    form.elements.score_access.addEventListener("change", sync);
+    sync();
+  }
   $("#video-file") && $("#video-file").addEventListener("change", toggleVideoRights);
 }
 function toggleVideoRights() {
@@ -415,24 +497,31 @@ async function submitScoreForm(form) {
   data.difficulty = data.difficulty ? Number(data.difficulty) : null;
   if (data.difficulty == null) delete data.difficulty;
   const err = $("#score-error"); err.textContent = "";
-  const editing = state.score && state.route.name === "score" ? state.score : null;
+  const editing = form.dataset.editId ? { id: Number(form.dataset.editId) } : null;
+  data.score_access = form.elements.score_access.value;
+  if (form.elements.video_access) data.video_access = form.elements.video_access.value;
   const btn = $("#score-submit"); btn.disabled = true;
   try {
     if (editing) {
       await api(`scores/${editing.id}`, { method: "PUT", body: data });
-      closeModal(); toast("Score updated."); await viewScore();
+      closeModal(); toast("Score updated."); await route();
     } else {
       const file = $("#score-file").files[0];
       if (!file) throw new Error("Choose a staff score file (PDF or image).");
       if (file.size > 6 * 1024 * 1024) throw new Error("The score file must be 6 MB or smaller.");
+      const video = $("#video-file").files[0];
+      if (video && !data.video_evidence) throw new Error("Add the video rights reference.");
+      if (video && video.size > 12 * 1024 * 1024) throw new Error("The demo video must be 12 MB or smaller.");
       const payload = { ...data, file_name: file.name, file_content: await fileToBase64(file) };
       const created = await api("scores", { method: "POST", body: payload });
-      const video = $("#video-file").files[0];
       if (video) {
-        if (video.size > 12 * 1024 * 1024) throw new Error("The demo video must be 12 MB or smaller.");
-        await api(`scores/${created.id}/video`, { method: "POST", body: {
+        try { await api(`scores/${created.id}/video`, { method: "POST", body: {
           video_license: data.video_license || "ORIGINAL", video_access: data.video_access || "PUBLIC",
-          video_evidence: data.video_evidence || "", file_name: video.name, file_content: await fileToBase64(video) } });
+          video_evidence: data.video_evidence || "", file_name: video.name, file_content: await fileToBase64(video) } }); }
+        catch (error) {
+          closeModal(); go("score/" + created.id);
+          toast("Score saved. Check the video before retrying. " + error.message, true); return;
+        }
       }
       closeModal(); toast("Score published to the library."); go("score/" + created.id);
     }
@@ -445,13 +534,17 @@ function addDemoModal(scoreId) {
       <label class="field"><span>Video file (MP4 or WebM, up to 12 MB) *</span><div class="file-drop"><input id="demo-file" type="file" accept="video/mp4,video/webm" required></div></label>
       <div class="grid-2" style="margin-top:14px">
         <label class="field"><span>Rights basis</span><select class="plain" name="video_license"><option value="ORIGINAL">Original recording</option><option value="PUBLIC_DOMAIN">Public domain</option><option value="LICENSED">Licensed</option></select></label>
-        <label class="field"><span>Audience</span><select class="plain" name="video_access"><option value="PUBLIC">Everyone</option><option value="PRIVATE">Only me and my teacher</option></select></label>
+        <label class="field"><span>Audience</span><select class="plain" name="video_access"><option value="PUBLIC">Public · anyone</option><option value="PRIVATE">Private · only me</option></select></label>
       </div>
       <label class="field" style="margin-top:12px"><span>Video rights reference *</span><input class="plain" name="video_evidence" required maxlength="200" placeholder="Source or permission note"></label>
       <p class="form-error" id="demo-error" role="alert"></p>
     </div>
     <div class="modal-foot"><button type="button" class="btn ghost" data-action="close-modal">Cancel</button><button class="btn" type="submit">Upload demo</button></div>
   </form>`);
+  if (state.score?.score_access === "PRIVATE") {
+    const audience = $("#demo-form").elements.video_access;
+    audience.value = "PRIVATE"; audience.disabled = true;
+  }
   $("#demo-form").addEventListener("submit", async ev => {
     ev.preventDefault();
     const f = $("#demo-file").files[0];
@@ -504,12 +597,11 @@ async function viewStudio() {
   if (state.user.role === "admin") { go("admin"); return; }
   shell(`<div class="empty">Opening your studio…</div>`, "Studio");
   try {
-    const [b, a, s, u, scores] = await Promise.all([
+    const [b, a, s] = await Promise.all([
       api("teaching/bindings"), api("teaching/assignments"), api("teaching/submissions"),
-      api("teaching/users"), api("scores"),
     ]);
     state.bindings = b.value || []; state.assignments = a.value || []; state.submissions = s.value || [];
-    state.users = u.value || []; state.scores = scores.value || [];
+
   } catch (e) { shell(`<div class="empty">${esc(e.message)}</div>`, "Studio"); return; }
   if (isTeacher()) renderTeacherStudio(); else renderStudentStudio();
 }
@@ -545,7 +637,7 @@ function renderTeacherStudio() {
             <button class="btn small" type="submit" style="margin-top:6px">Send feedback</button></form>`}
       </div>`).join("");
     return `<div class="assign-card">
-      <div class="top"><span class="title">${esc(a.score_title || "Score")}</span><span class="pill">${esc(a.status === "submitted" ? "Submitted" : "Awaiting")}</span>
+      <div class="top"><span class="title">${esc(a.score_title || "Score")}</span><span class="pill">${esc(a.status === "reviewed" ? "Reviewed" : a.status === "submitted" ? "Submitted" : "Awaiting")}</span>
         <span class="who" style="margin-left:auto">${esc(a.student_name || "")}</span></div>
       <div class="who">${esc(a.score_composer || "")} ${a.due_at ? " · " + esc(dueLabel(a.due_at)) : ""}</div>
       <div class="excerpt">${esc(a.annotation || "")}</div>
@@ -660,6 +752,11 @@ function renderAssignment() {
       <section class="panel">
         <div class="panel-label">Your teacher's annotation</div>
         <div class="annotation">${esc(a.annotation || "")}</div>
+        <div class="detail-actions">
+          <select id="translate-lang" aria-label="Annotation language" class="plain" style="width:auto"><option value="zh-Hans">简体中文</option><option value="es">Español</option><option value="fr">Français</option><option value="en">English</option></select>
+          <button class="btn ghost small" data-action="translate-notes" data-kind="assignment" data-id="${a.id}">Translate annotation</button>
+        </div>
+        <div id="translation" role="status" class="annotation" hidden></div>
         <hr class="divider">
         <h3>Hand in your performance</h3>
         <p class="muted small">Watch the demonstration on the score page, then record yourself playing and upload it here.</p>
@@ -727,6 +824,11 @@ async function openNotification(id) {
   if (!n) return;
   try { if (!n.read) { await api(`teaching/notifications/${id}`, { method: "PUT", body: {} }); n.read = true; } } catch { /* keep moving */ }
   if (n.category === "assignment" && n.ref_id) go("assignment/" + n.ref_id);
+  else if (n.category === "feedback" && n.ref_id) {
+    const submissions = (await api("teaching/submissions")).value;
+    const item = submissions.find(s => s.id === n.ref_id);
+    go(item ? "assignment/" + item.assignment_id : "studio");
+  }
   else go("studio");
 }
 
@@ -746,7 +848,7 @@ async function viewAdmin() {
       <td style="white-space:nowrap"><button class="btn ghost small" data-action="edit-score" data-id="${s.id}">Edit</button> <button class="btn ghost small" data-action="delete-score" data-id="${s.id}">Delete</button></td>
     </tr>`).join("");
   const urows = state.users.map(u => `<tr><td>${esc(u.name || "")}</td><td><span class="pill ${u.role === "teacher" ? "gold" : u.role === "admin" ? "red" : "green"}">${roleLabel(u.role)}</span></td><td class="muted small">${esc(u.email || "")}</td></tr>`).join("");
-  const html = `<div class="hero-small"><div class="grow"><span class="eyebrow">Administrator</span><h1>Admin desk</h1><p>You can edit or remove any score in the library, and see who has joined.</p></div></div>
+  const html = `<div class="hero-small"><div class="grow"><span class="eyebrow">Administrator</span><h1>Admin desk</h1><p>You can moderate public scores. Private uploads and homework are excluded, and see who has joined.</p></div></div>
     <section class="panel"><div class="panel-label">All scores</div><div class="table-wrap"><table class="data">
       <thead><tr><th>Score</th><th>Instrument</th><th>Owner</th><th>Demo</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="5">No scores yet.</td></tr>'}</tbody></table></div></section>
     <section class="panel"><div class="panel-label">People</div><div class="table-wrap"><table class="data">
@@ -953,13 +1055,14 @@ document.addEventListener("click", async e => {
   const el = e.target.closest("[data-action]");
   if (!el) return;
   const act = el.dataset.action;
-  if (act === "open-auth") openAuth();
+  if (act === "activity") showActivity();
+  else if (act === "open-auth") openAuth();
   else if (act === "close-modal") closeModal();
-  else if (act === "signout") { state.token = ""; state.user = null; state.notifications = []; localStorage.removeItem("sv.token"); toast("Signed out."); go("library"); await route(); }
+  else if (act === "signout") { activity.length = 0; state.token = ""; state.user = null; state.notifications = []; state.assignments = []; state.submissions = []; state.score = null; state.scores = []; localStorage.removeItem("sv.token"); toast("Signed out."); go("library"); await route(); }
   else if (act === "new-score") scoreFormModal(null);
   else if (act === "open-score") go("score/" + el.dataset.id);
   else if (act === "edit-score") {
-    try { const s = await api("scores/" + el.dataset.id); state.score = s; state.route = { name: "score", id: Number(el.dataset.id) }; scoreFormModal(s); }
+    try { const s = await api("scores/" + el.dataset.id); scoreFormModal(s); }
     catch (err) { toast(err.message, true); }
   }
   else if (act === "delete-score") {
@@ -969,10 +1072,20 @@ document.addEventListener("click", async e => {
   }
   else if (act === "add-demo") addDemoModal(Number(el.dataset.id));
   else if (act === "assign") openAssignModal(Number(el.dataset.id));
+  else if (act === "verify") {
+    el.disabled = true;
+    try {
+      const d = await api(`scores/${Number(el.dataset.id)}/check`);
+      openModal(`<div class="panel"><h2 id="modal-title">File integrity · ${d.id}</h2><p>Azure Functions compared the stored bytes against the SQL manifest.</p>
+        ${d.files.map(f => `<div class="annotation"><strong>${esc(f.kind)} · ${esc(f.result)}</strong><br>${Number(f.expected_bytes).toLocaleString()} bytes · SHA-256 ${esc(f.expected_sha256.slice(0,16))}…</div>`).join("")}
+        <button class="btn" data-action="close-modal">Done</button></div>`);
+    } catch (e) { toast(e.message,true); }
+    finally { el.disabled = false; }
+  }
   else if (act === "translate-notes") {
     const box = $("#translation"); const lang = $("#translate-lang").value;
     el.disabled = true; box.hidden = false; box.textContent = "Translating the saved notes…";
-    try { const d = await api("translate", { method: "POST", body: { id: Number(el.dataset.id), to: lang } }); box.textContent = d.translated; }
+    try { const d = await api("translate", { method: "POST", body: { id: Number(el.dataset.id), kind: el.dataset.kind || "score", to: lang } }); box.textContent = d.translated; }
     catch (err) { box.textContent = err.message; }
     el.disabled = false;
   }

@@ -7,7 +7,8 @@ from shared.api import catalogue, endpoint, response
 
 def handle(req):
     rows, trace = catalogue()
-    videos = [r for r in rows if r.get('video_sha256')]
+    rows = [r for r in rows if r.get('score_access') == 'PUBLIC']
+    videos = [r for r in rows if r.get('video_sha256') and r.get('video_access') == 'PUBLIC']
     return response({
         'total': len(rows),
         'by_instrument': dict(Counter(r.get('instrument') or 'Unknown' for r in rows)),

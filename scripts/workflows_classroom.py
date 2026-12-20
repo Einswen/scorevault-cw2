@@ -31,8 +31,8 @@ def existing(actions):
 
 
 def upload():
-    name = "@{concat(string(body('Insert_row')['id']), '/video/', triggerBody()?['file_name'])}"
-    path = "@{concat('library/', string(body('Insert_row')['id']), '/video/', triggerBody()?['file_name'])}"
+    name = "@{concat('submissions/', string(body('Insert_row')['id']), '/video/', triggerBody()?['file_name'])}"
+    path = "@{concat('library/submissions/', string(body('Insert_row')['id']), '/video/', triggerBody()?['file_name'])}"
     return {
         'Insert_row': connector('post', TABLE, retryPolicy={'type': 'none'}, body={
             **entry_fields(), 'file_name': "@triggerBody()?['file_name']"}),
@@ -41,7 +41,7 @@ def upload():
                                  queries={'folderPath': 'library', 'name': name},
                                  body="@base64ToBinary(triggerBody()['file_content'])"),
         'Publish': connector('patch', CREATED, 'Create_blob', body={
-            'blob_path': path, 'file_sha256': "@triggerBody()?['file_sha256']",
+            'status': 'submitted', 'blob_path': path, 'file_sha256': "@triggerBody()?['file_sha256']",
             'file_bytes': "@triggerBody()?['file_bytes']", 'updated_at': '@utcNow()'}),
         'Saved': reply(201, {'id': '@' + NEW, 'media': 'video'}, 'Publish'),
         'Publish_failed': reply(502, {'error': 'Blob saved but SQL publication failed.', 'id': '@' + NEW},
@@ -51,7 +51,11 @@ def upload():
 
 
 def definitions():
-    listing = connector('get', TABLE, queries={'$orderby': 'id desc'})
+    # Only use one of the known SQL enum values. Never concatenate arbitrary query text.
+    kind = "triggerOutputs()?['queries']?['kind']"
+    predicate = ("@if(contains(createArray('user','binding','assignment','submission','notification'),"
+                 "coalesce(" + kind + ",'')),concat('kind eq '''," + kind + ",''''),'id gt 0')")
+    listing = connector('get', TABLE, queries={'$orderby': 'id desc', '$filter': predicate})
     listing['runtimeConfiguration'] = {'paginationPolicy': {'minimumItemCount': 5000}}
     return {
         'classroom_raa': workflow('GET', 'classroom', {

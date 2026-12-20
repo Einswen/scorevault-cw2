@@ -111,7 +111,8 @@ class Contract(unittest.TestCase):
     @patch('catalogue.call')
     @patch.dict(os.environ, {'DIA_URL':'https://example.logic.azure.com/scores/{id}?sig=fixture'})
     @patch('shared.api.requests.request')
-    def test_delete_keeps_204_body_empty_and_exposes_safe_run(self, request, invoke):
+    @patch('catalogue.classroom.lists', return_value=[])
+    def test_delete_keeps_204_body_empty_and_exposes_safe_run(self, lookup, request, invoke):
         request.return_value=Mock(status_code=204,headers={'x-ms-workflow-run-id':'run-03'})
         invoke.side_effect=[(ROW,{}),({}, {'uri':'https://example.logic.azure.com/scores/9','run':'run-03'})]
         result=catalogue.main(req('DELETE',id=9,token='test-only'))
