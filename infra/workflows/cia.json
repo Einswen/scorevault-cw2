@@ -42,6 +42,7 @@
           "description": "@triggerBody()?['description']",
           "score_access": "@triggerBody()?['score_access']",
           "score_evidence": "@triggerBody()?['score_evidence']",
+          "owner_id": "@triggerBody()?['owner_id']",
           "status": "UPLOAD_PENDING",
           "score_file_name": "@triggerBody()['file_name']"
         },

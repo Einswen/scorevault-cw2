@@ -124,7 +124,8 @@ def definitions():
                       {'Discover_tables': connector('get','/v2/datasets/default,default/tables')})
     listing = connector('get', TABLE, 'Warm_up', queries={'$orderby': 'id desc'})
     listing['runtimeConfiguration'] = {'paginationPolicy': {'minimumItemCount': 5000}}
-    create = connector('post', TABLE, body={**fields(META), 'status': 'UPLOAD_PENDING',
+    create = connector('post', TABLE, body={**fields(META), 'owner_id': "@triggerBody()?['owner_id']",
+                                            'status': 'UPLOAD_PENDING',
                                             'score_file_name': "@triggerBody()['file_name']"}, retryPolicy={'type': 'none'})
     ready = {'equals': ['@' + FIRST + "['status']", 'READY']}
     busy = {'Conflict': reply(409, {'error': 'Record is not ready or video already exists.'})}

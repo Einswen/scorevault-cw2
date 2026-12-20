@@ -1,54 +1,79 @@
-# ScoreVault
+# ScoreVault — a shared practice studio
 
-A teacher may want to share a piano part while keeping the recorded demonstration private. ScoreVault keeps those decisions independent, even when both files belong to the same score. Students can translate the teacher's saved instructions without editing them.
+COM682 CW2. A teacher–student practice platform for **five-line staff notation**: share scores and demonstration videos, bind students to a teacher, set homework with annotations, receive assignments on a notification page, and hand in a performance video. A metronome and a tuner live in the top bar.
 
-## Try the existing deployment
+> This release replaces the earlier one-teacher/reader library with the 《一起练琴》-style teaching workflow. The score CRUD (Azure SQL + Blob + Logic Apps) is reused; a teaching layer adds accounts, bindings, assignments, submissions and notifications.
 
-The [Azure website](https://stscorevaultb01089110.z55.web.core.windows.net/) is static. The API and database are intentionally offline between recording sessions. See [session controls](docs/PAUSED.md) before using it. The [walkthrough](docs/VIDEO_SCRIPT.md) follows a single original exercise from publication to deletion.
+## Live site
 
-Open in reader mode. Use **Teacher sign in** for writes. The teaching prototype uses one high-entropy studio key, verified on the server against a SHA-256 digest. The page holds it in memory until you switch to reader or reload. It never belongs in a URL, commit, video or issue. Use only demonstration materials.
+<https://stscorevaultb01089110.z55.web.core.windows.net/>
 
-## The request path
+Demo accounts (password for all three: `Practice2026!`):
 
-1. Azure Storage serves five public assets from the static website. The browser uses HTTPS on `https://func-scorevault-b01089110.azurewebsites.net/api`.
-2. An HTTP-triggered Python Azure Function checks the session, request structure, media type, size and independent rights references. It calls signed Logic Apps endpoints held in application settings. Open **Activity** to compare teacher and reader requests. Expand a row for the Function URI and, where available, the unsigned Logic App URI and run ID. The Changes and File access filters isolate writes and permission decisions.
-3. The six Logic Apps in Switzerland North execute the operations below. The SQL V2 connector reads and writes Azure SQL in Denmark East. The Blob connector writes binary content to the private `library` container. A score is only visible to readers after the Blob write and the SQL publication step succeed.
-4. For a file request the Function reads the current policy through RIA, checks the recorded path and Blob length, and issues a read-only, HTTPS, two-minute SAS for that single object. Readers cannot obtain teacher-only links. Links already issued remain valid until expiry or deletion. Authorization events go to the Function logs.
-5. **Check files** lets a teacher compare the two uploaded objects with their SQL manifests before sharing. An HTTP function fetches one row through RIA, reads the private bytes and checks both length and the full SHA-256 value recorded at upload. A missing object or a different file of the same length is reported separately. This on-demand check costs an extra read per object and describes the files at check time.
-6. The statistics Function reads published rows through RAA. Translation fetches the saved note or title through RIA and sends only that text to Azure AI Translator. A learner can keep both languages visible when opening the PDF. The browser rejects a translation of a different revision of the note and clears the result when the score or language changes. Translator credentials stay on the server.
-
-| Method and path after /api | Workflow | Result |
+| Role | Email | What to look at |
 | --- | --- | --- |
-| GET /scores | RAA | Published collection, newest first. Teacher sees unfinished rows too. |
-| POST /scores | CIA | 201 after the score file and metadata are stored |
-| GET /scores/{id} | RIA | One record or 404 |
-| PUT /scores/{id} | UIA | Replace editable metadata and access choices, retaining the files |
-| DELETE /scores/{id} | DIA | Mark pending, remove both files, delete row, then 204 |
-| POST /scores/{id}/video | VUP | Attach one demonstration. Repeated attachment returns 409. |
-| GET /scores/{id}/score or /video | RIA + Function | Scoped link, 403 for a restricted file or 409 for unverified legacy media |
-| GET /scores/{id}/check | RIA + Function | Teacher-only integrity report for this upload. Includes paths and hashes, no access links |
-| GET /stats | RAA + Function | Live catalogue counts by instrument, rights basis and available media |
-| POST /translate | RIA + Translator | Translate saved notes by ID into Chinese, English, French or Spanish |
+| Teacher | `ms.lin@scorevault.local` | Studio → join requests, homework, submissions and feedback |
+| Student | `wei@scorevault.local` | Studio → assignments, notification page, submit a performance |
+| Administrator | `admin@scorevault.local` | Admin desk → edit or delete any score; everyone's accounts |
 
-## Reproduce and verify
+Library browsing works signed out. The API and SQL database can be paused between sessions — see [docs/PAUSED.md](docs/PAUSED.md).
 
-This checkout targets an existing Azure resource group with configured SQL and Blob API connections. It does not recreate the subscription, developer credentials or DevOps service connection. The old infrastructure bootstrap is historical. The workflow generator and release tools are separate from the recording controls.
+## What the product does
 
-- `node pipeline/build.cjs` checks JavaScript, required DOM IDs, the route contract against all six workflows, and the public artifact allowlist. It writes `.local/site`.
-- `python3 scripts/workflows.py` regenerates the checked-in definitions. `.venv/bin/python scripts/deploy_workflows.py` compares them with source. Pass `--apply` only when updating the six existing workflows.
-- On this Mac, `PYTHONPATH=functions:functions/.python_packages/lib/site-packages .venv/bin/python -m unittest discover -s tests -v` runs offline contracts. On another computer use Python 3.11, install `functions/requirements.txt` into an isolated environment, and use `PYTHONPATH=functions`.
-- `node tests/ui.cjs` runs browser fixtures with Playwright and Chromium available. Set `CHROMIUM_PATH` to select a local browser. Pass `--live` for the deployed site. The live UI test verifies the deployed static files before using the local teacher key and makes no catalogue changes.
-- `.venv/bin/python scripts/live_check.py` reads the online catalogue. With `--exercise`, it creates a uniquely named study, verifies the two downloads against the original bytes, checks access, translates a note and cleans up its own record. See the [redacted Azure run](docs/azure-check-2026-12-17.json).
-- The configured build uses a private GitHub repository and the Azure DevOps Default pool. Launch `scripts/agent_once.sh` on the configured Mac for one reviewed main commit. Set `NODE_PATH` to the local modules directory containing Playwright (defaults to `.local/node_modules`) and set `CHROMIUM_PATH` if using a browser other than the installed Microsoft Edge. The release runs offline desktop and mobile checks before publishing. The pipeline validates, publishes the five-file artifact and deploys only when that revision matches the agent's approved commit. Other builds publish the artifact without the release.
-- `scripts/cloudshell_deploy_functions.sh` is the local Linux-package build and publish script for the configured Mac. It uses Python 3.11 manylinux wheels. A private Function package URL is issued for 120 days from publication. Refresh it before that expiry for later sessions. It is separate from the two-minute media links.
+- **Accounts and roles** — teacher, student, administrator. `users` rows live in `dbo.classroom` with PBKDF2 password hashes; the API returns a signed 30-day bearer token (HMAC-SHA256, `SESSION_SECRET`).
+- **Share scores** — any signed-in user uploads a PDF/image staff score and optional demonstration video. The uploader can edit or delete their own score; the administrator can edit or delete anyone's. (Teachers also keep access to the old pre-2026 rows that have no owner.)
+- **Bind to a teacher** — a student enters the teacher's email to send a request; the teacher accepts or declines in Studio. Notifications are created for both sides.
+- **Homework with annotations** — the teacher opens a score → “Assign as homework”, chooses a bound student, writes an annotation and a due date. The student sees it on Notifications and in Studio.
+- **Performance hand-in** — the student opens the assignment, sees the annotation and staff score, uploads one MP4/WebM performance (≤12 MiB). The teacher plays it from Studio and sends feedback. The submission link is a two-minute, read-only SAS for that single object.
+- **Notifications** — assignment, submission, feedback and binding events. Mark one or all as read; clicking a notification opens the related assignment.
+- **Metronome** — Web Audio click, 40–220 BPM, 2/3/4/6 beats per bar, accent on beat one, tap tempo.
+- **Tuner** — microphone pitch detection (autocorrelation) with note name, frequency and cents meter. Audio is processed in the browser and never uploaded.
+- **Staff notation only** — the library is seeded with two Public-domain Wikimedia Commons pairs (Ave Maria · Schubert; Ogrodzie Oliwny · E minor) with a staff PDF and a synchronised keyboard demo video. Sources and licences are in `../CW2_需求分析/候选素材/来源与许可.md`; the score page shows the rights basis.
+- **Translator** — the “Translate notes” control on a score page calls the Azure AI Translator-backed Function for the saved description.
+
+## Azure architecture
+
+| Piece | Role |
+| --- | --- |
+| Azure Storage static website (`$web`) | the five-file frontend |
+| Azure SQL `dbo.scores` | score metadata, rights basis, audience, file manifests |
+| Azure SQL `dbo.classroom` | users, bindings, assignments, submissions, notifications (one row per record; `kind` + JSON `payload`, optional file columns) |
+| Azure Storage `library` (private) | score PDFs, demo videos, student performance videos |
+| Logic Apps (Switzerland North) — 6 score workflows RAA/CIA/RIA/UIA/DIA/VUP | score CRUD + score/demo upload |
+| Logic Apps — 6 classroom workflows `classroom_raa/cia/ria/uia/dia/upload` | teaching-layer CRUD and submission file upload |
+| Azure Functions (Python) — `catalogue`, `auth`, `teaching`, `translate`, `stats` | HTTP API, ownership checks, SAS issuing, password hashing, tokens, translation |
+| Azure AI Translator | advanced feature: translates the saved practice notes |
+| Azure DevOps pipeline + GitHub | CI build and site/function release (see `pipeline/azure-pipelines.yml`) |
+
+New: `functions/auth/__init__.py`, `functions/teaching/__init__.py`, `functions/shared/accounts.py`, `functions/shared/classroom.py`, `scripts/workflows_classroom.py`, `scripts/deploy_classroom.py`.
+The old `TEACHER_HASH` studio key still opens the scores endpoints for compatibility, but the UI is account-based.
+
+### API map (`/api` prefix)
+
+Scores: `GET/POST /scores`, `GET/PUT/DELETE /scores/{id}`, `POST /scores/{id}/video`, `GET /scores/{id}/{score|video}`, `GET /scores/{id}/check`, `GET /stats`, `POST /translate`.
+
+Teaching: `POST /auth/register | /auth/login`, `GET /auth/me`, `GET /teaching/users`, `GET|POST /teaching/bindings`, `PUT|DELETE /teaching/bindings/{id}`, `GET|POST /teaching/assignments`, `PUT|DELETE /teaching/assignments/{id}`, `GET|POST /teaching/submissions`, `PUT /teaching/submissions/{id}`, `GET /teaching/submission-video/{id}`, `GET /teaching/notifications`, `PUT|DELETE /teaching/notifications/{id}`.
+
+`frontend/api.json` records the score and classroom map used by the CI contract check.
+
+## Reproduce and deploy
+
+- `.venv/bin/python scripts/workflows.py` regenerates the six score workflow definitions; `scripts/workflows_classroom.py` regenerates the six teaching ones.
+- `.venv/bin/python scripts/deploy_workflows.py [--apply]` updates the score workflows; `.venv/bin/python scripts/deploy_classroom.py [--apply]` creates/updates the classroom workflows (reuses the SQL and Blob connections).
+- `.venv/bin/python scripts/publish_functions.py --apply` zips the functions + Linux dependencies, uploads a private release, sets the `*_URL` settings and `SESSION_SECRET`, then deploys the package.
+- `.venv/bin/python scripts/deploy_site.py frontend` publishes the five static files.
+- `node pipeline/build.cjs` validates the artifact: syntax, duplicate IDs, the six score HTTP contracts, the classroom definitions and the five-file allowlist.
+- `PYTHONPATH=functions:functions/.python_packages/lib/site-packages .venv/bin/python -m unittest discover -s tests -v` runs offline contract tests.
+- Schema: `sql/schema.sql` (applied with `.venv-sql/bin/python scripts/apply_schema.py`; adds `dbo.classroom` and `scores.owner_id` idempotently).
 
 ## Scope and limits
 
-The CW1 proposal included per-user grants and unlimited media versions. This coursework implementation uses one teacher, public readers, one score and one optional clip per record. One row keeps demonstration and score policies separate. The rights references describe what the uploader asserts. They are not legal verification. Uploads have basic format and size checks. The integrity report compares stored bytes with upload hashes. Neither control scans for malware. New scores are limited to 6 MiB and clips to 12 MiB because uploads pass through the workflow as base64. Larger uploads would benefit from direct scoped writes followed by verification. The catalogue retrieves up to the configured connector pagination threshold of 5,000 rows and filters in the browser. Concurrent edits remain last-write-wins. An interrupted cross-service operation may require operator cleanup in run history. Only use the demo with non-sensitive content.
+Uploads have basic format/size checks (score ≤6 MiB, video ≤12 MiB because JSON base64 passes through the Function). No malware scanning. Rights references are what the uploader asserts, not legal verification. One submission is accepted per assignment (no resubmission). Announcements are only stored for the recipient; there is no e-mail. Only demo with non-sensitive content.
 
 ## AI assistance and sources
 
-DeepSeek assisted with the earlier implementation. OpenAI Codex assisted with reviewing the assessment, revising the software and deployment scripts, generating the practice score and synthesised clip, running tests and drafting the walkthrough. The student should check the implementation and present the demonstration in their own words, acknowledging the actual assistance used.
+DeepSeek (this session) implemented the teaching layer, new UI and deployment; earlier iterations were assisted by OpenAI Codex. The student should check the implementation and present the demonstration in their own words.
 
 - Ulster University (2026) *COM682 Cloud Native Development, Coursework 2 brief and assessment rubric*, and *Module Guide 2026–27*. [Blackboard course](https://learning.ulster.ac.uk/ultra/courses/_415226_1/outline).
-- Microsoft (n.d.) [Request triggers and relative paths](https://learn.microsoft.com/en-us/azure/logic-apps/logic-apps-http-endpoint), [error handling and runAfter](https://learn.microsoft.com/en-us/azure/logic-apps/error-exception-handling), [scoped Blob SAS with Python](https://learn.microsoft.com/en-us/azure/storage/blobs/sas-service-create-python) and [workflow security](https://learn.microsoft.com/en-us/azure/logic-apps/set-up-security-permissions). Accessed 17 December 2026.
+- Microsoft: [Logic Apps request triggers](https://learn.microsoft.com/en-us/azure/logic-apps/logic-apps-http-endpoint), [logic apps error handling](https://learn.microsoft.com/en-us/azure/logic-apps/error-exception-handling), [scoped Blob SAS](https://learn.microsoft.com/en-us/azure/storage/blobs/sas-service-create-python), [workflow security](https://learn.microsoft.com/en-us/azure/logic-apps/set-up-security-permissions).
+- Wikimedia Commons: File:Ave Maria F.Schubert C major.pdf / .webm; File:Ogrodzie Oliwny E minor.pdf / .webm — Public domain.

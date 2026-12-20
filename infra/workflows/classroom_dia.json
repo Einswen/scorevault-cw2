@@ -1,0 +1,137 @@
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "2.0.0.0",
+  "parameters": {
+    "$connections": {
+      "type": "Object",
+      "defaultValue": {}
+    }
+  },
+  "triggers": {
+    "library": {
+      "type": "Request",
+      "kind": "Http",
+      "inputs": {
+        "method": "DELETE",
+        "relativePath": "classroom/{id}",
+        "schema": {}
+      }
+    }
+  },
+  "actions": {
+    "Find_entry": {
+      "type": "ApiConnection",
+      "inputs": {
+        "host": {
+          "connection": {
+            "name": "@parameters('$connections')['scorevault-sql']['connectionId']"
+          }
+        },
+        "method": "get",
+        "path": "/v2/datasets/default,default/tables/@{encodeURIComponent(encodeURIComponent('[dbo].[classroom]'))}/items",
+        "queries": {
+          "$filter": "id eq @{int(triggerOutputs()['relativePathParameters']['id'])}",
+          "$top": 1
+        }
+      },
+      "runAfter": {}
+    },
+    "Found": {
+      "type": "If",
+      "expression": {
+        "equals": [
+          "@empty(first(body('Find_entry')['value']))",
+          false
+        ]
+      },
+      "actions": {
+        "Delete_row": {
+          "type": "ApiConnection",
+          "inputs": {
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['scorevault-sql']['connectionId']"
+              }
+            },
+            "method": "delete",
+            "path": "/v2/datasets/default,default/tables/@{encodeURIComponent(encodeURIComponent('[dbo].[classroom]'))}/items/@{int(triggerOutputs()['relativePathParameters']['id'])}"
+          },
+          "runAfter": {}
+        },
+        "Deleted": {
+          "type": "Response",
+          "kind": "Http",
+          "inputs": {
+            "statusCode": 204
+          },
+          "runAfter": {
+            "Delete_row": [
+              "Succeeded"
+            ]
+          }
+        },
+        "Delete_failed": {
+          "type": "Response",
+          "kind": "Http",
+          "inputs": {
+            "statusCode": 502,
+            "body": {
+              "error": "SQL delete failed."
+            },
+            "headers": {
+              "Content-Type": "application/json"
+            }
+          },
+          "runAfter": {
+            "Delete_row": [
+              "Failed",
+              "TimedOut"
+            ]
+          }
+        }
+      },
+      "runAfter": {
+        "Find_entry": [
+          "Succeeded"
+        ]
+      },
+      "else": {
+        "actions": {
+          "Not_found": {
+            "type": "Response",
+            "kind": "Http",
+            "inputs": {
+              "statusCode": 404,
+              "body": {
+                "error": "Entry not found."
+              },
+              "headers": {
+                "Content-Type": "application/json"
+              }
+            },
+            "runAfter": {}
+          }
+        }
+      }
+    },
+    "Lookup_failed": {
+      "type": "Response",
+      "kind": "Http",
+      "inputs": {
+        "statusCode": 502,
+        "body": {
+          "error": "SQL lookup failed."
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        }
+      },
+      "runAfter": {
+        "Find_entry": [
+          "Failed",
+          "TimedOut"
+        ]
+      }
+    }
+  }
+}

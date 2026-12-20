@@ -4,103 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta name="description" content="Browse sheet music, read practice notes and play teacher demonstrations.">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://func-scorevault-b01089110.azurewebsites.net; object-src 'none'; frame-src https://stscorevaultb01089110.blob.core.windows.net; media-src https://stscorevaultb01089110.blob.core.windows.net; img-src 'self' https://stscorevaultb01089110.blob.core.windows.net; base-uri 'none'; form-action 'none'">
-  <title>ScoreVault · Sheet music library</title>
+  <meta name="description" content="ScoreVault — a shared studio for staff music, practice notes and performance videos.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://func-scorevault-b01089110.azurewebsites.net; object-src 'none'; frame-src https://stscorevaultb01089110.blob.core.windows.net; media-src https://stscorevaultb01089110.blob.core.windows.net; img-src 'self' data: https://stscorevaultb01089110.blob.core.windows.net; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>ScoreVault · Practice together</title>
   <link rel="stylesheet" href="styles.css">
   <script defer src="config.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
-<a href="#library" class="skip">Skip to scores</a>
-<header class="topbar">
-  <nav class="wrap" aria-label="Library tools">
-    <div class="wordmark"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>ScoreVault</div>
-    <div class="controls">
-      <button id="btn-stats">Insights</button>
-      <button id="btn-log">Activity</button>
-      <button class="outline" id="btn-role">Teacher sign in</button>
-    </div>
-  </nav>
-</header>
-<main class="wrap" id="library">
-  <div class="heading">
-    <div><span class="eyebrow" id="mode">Reader view</span><h1>Sheet music</h1></div>
-    <button class="primary" id="btn-new" hidden>+ New score</button>
+  <a href="#main" class="skip">Skip to content</a>
+  <div id="app">
+    <div class="boot"><span class="note-mark" aria-hidden="true">♪</span><p>Opening the studio…</p></div>
   </div>
-  <section class="toolbar" aria-label="Find a score">
-    <input id="search" aria-label="Search title or composer" type="search" placeholder="Search title or composer">
-    <select id="filter-instrument" aria-label="Filter instrument"><option value="">All instruments</option></select>
-    <button id="btn-refresh" class="outline">Refresh</button>
-    <span id="count"></span>
-  </section>
-  <div class="notice" role="status" id="status" aria-live="polite"></div>
-  <div class="workspace">
-    <section class="catalogue" aria-label="Scores">
-      <table>
-        <thead><tr><th>Title &amp; composer</th><th>Instrument</th><th>Level</th><th>Files</th></tr></thead>
-        <tbody id="rows"></tbody>
-      </table>
-      <p id="empty" hidden></p>
-    </section>
-    <aside id="detail" aria-label="Score details" tabindex="-1">
-      <p class="quiet">Select a title to see its practice notes and files.</p>
-    </aside>
-  </div>
-</main>
-<dialog id="login" aria-labelledby="login-title">
-  <form id="login-form">
-    <div class="head"><h2 id="login-title">Teacher access</h2><button type="button" data-close>Close</button></div>
-    <p>Use your studio key to manage scores and open private files.</p>
-    <label>Teacher key<input id="key" type="password" autocomplete="off" required></label>
-    <p role="alert" class="error"></p>
-    <button class="primary">Sign in</button>
-  </form>
-</dialog>
-<dialog id="form-card" aria-labelledby="form-title">
-  <form id="score-form">
-    <div class="head"><h2 id="form-title">New score</h2><button type="button" data-close>Cancel</button></div>
-    <div class="grid">
-      <label>Title<input name="title" required maxlength="200"></label>
-      <label>Composer<input name="composer" required maxlength="200"></label>
-      <label>Instrument<input name="instrument" list="instruments" value="Piano" required maxlength="100"></label>
-      <datalist id="instruments"><option>Piano</option><option>Guitar</option><option>Violin</option><option>Ukulele</option><option>Flute</option></datalist>
-      <label>Genre<input name="genre" placeholder="Classical, jazz…" maxlength="100"></label>
-      <label>Level (1–5)<input name="difficulty" type="number" min="1" max="5"></label>
-      <label>Key<input name="key_signature" placeholder="C major" maxlength="20"></label>
-      <label class="full">Practice notes<textarea name="description" rows="2" maxlength="1000"></textarea></label>
-    </div>
-    <fieldset>
-      <legend>Sheet music</legend>
-      <label id="file-label">PDF, image, MIDI or MusicXML · up to 6 MiB<input id="f-file" type="file" accept=".pdf,.png,.jpg,.jpeg,.xml,.musicxml,.mid,.midi" required></label>
-      <div class="grid">
-        <label>Rights basis<select name="license_type"><option value="ORIGINAL">Original work</option><option value="LICENSED">Licensed</option><option value="PUBLIC_DOMAIN">Public domain</option></select></label>
-        <label>Who can open it<select name="score_access"><option value="PRIVATE">Teacher only</option><option value="PUBLIC">Everyone</option></select></label>
-        <label class="full">Rights reference<input name="score_evidence" maxlength="200" required placeholder="Creator, source or permission reference"></label>
-      </div>
-    </fieldset>
-    <fieldset id="video-group">
-      <legend>Demonstration</legend>
-      <label id="video-label">MP4 · optional, up to 12 MiB<input id="f-video" type="file" accept="video/mp4"></label>
-      <div id="video-rights" class="grid" hidden>
-        <label>Video rights<select name="video_license"><option value="ORIGINAL">Original recording</option><option value="LICENSED">Licensed</option><option value="PUBLIC_DOMAIN">Public domain</option></select></label>
-        <label>Who can play it<select name="video_access"><option value="PRIVATE">Teacher only</option><option value="PUBLIC">Everyone</option></select></label>
-        <label class="full">Recording reference<input name="video_evidence" maxlength="200" placeholder="Recording credit or permission reference"></label>
-      </div>
-    </fieldset>
-    <p class="error" role="alert"></p>
-    <div class="form-footer"><span class="quiet" id="save-info"></span><button class="primary" id="submit">Save score</button></div>
-  </form>
-</dialog>
-<dialog id="panel" aria-labelledby="panel-title">
-  <div class="head"><h2 id="panel-title">Activity</h2><button data-close>Close</button></div>
-  <div id="panel-body"></div>
-</dialog>
-<dialog id="remove" aria-labelledby="remove-title">
-  <div class="head"><h2 id="remove-title">Delete score?</h2><button data-close>Cancel</button></div>
-  <p id="remove-copy"></p>
-  <p role="alert" class="error"></p>
-  <button class="danger" id="confirm-delete">Delete score and files</button>
-</dialog>
+  <div id="toasts" role="status" aria-live="polite"></div>
+  <dialog id="modal" class="modal" aria-labelledby="modal-title"></dialog>
+  <div id="tools" class="tool-tray" hidden></div>
 </body>
 </html>

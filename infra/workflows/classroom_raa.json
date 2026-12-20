@@ -1,0 +1,81 @@
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "2.0.0.0",
+  "parameters": {
+    "$connections": {
+      "type": "Object",
+      "defaultValue": {}
+    }
+  },
+  "triggers": {
+    "library": {
+      "type": "Request",
+      "kind": "Http",
+      "inputs": {
+        "method": "GET",
+        "relativePath": "classroom",
+        "schema": {}
+      }
+    }
+  },
+  "actions": {
+    "Get_rows": {
+      "type": "ApiConnection",
+      "inputs": {
+        "host": {
+          "connection": {
+            "name": "@parameters('$connections')['scorevault-sql']['connectionId']"
+          }
+        },
+        "method": "get",
+        "path": "/v2/datasets/default,default/tables/@{encodeURIComponent(encodeURIComponent('[dbo].[classroom]'))}/items",
+        "queries": {
+          "$orderby": "id desc"
+        }
+      },
+      "runAfter": {},
+      "runtimeConfiguration": {
+        "paginationPolicy": {
+          "minimumItemCount": 5000
+        }
+      }
+    },
+    "Listed": {
+      "type": "Response",
+      "kind": "Http",
+      "inputs": {
+        "statusCode": 200,
+        "body": {
+          "value": "@body('Get_rows')['value']"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        }
+      },
+      "runAfter": {
+        "Get_rows": [
+          "Succeeded"
+        ]
+      }
+    },
+    "Failed_list": {
+      "type": "Response",
+      "kind": "Http",
+      "inputs": {
+        "statusCode": 502,
+        "body": {
+          "error": "Cannot load classroom entries."
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        }
+      },
+      "runAfter": {
+        "Get_rows": [
+          "Failed",
+          "TimedOut"
+        ]
+      }
+    }
+  }
+}

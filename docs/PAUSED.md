@@ -12,9 +12,9 @@ CW2_TEMP_SQL_RULE=1 ./scripts/resume_after_pause.sh
 
 This starts a billed Basic SQL session if needed, records its database ID, creates the table only if absent, restores the newest verified local backup into an empty table, starts the Function App, refreshes the SQL connector and checks the website API. The original December 14 JSON is the fallback. A historical difficulty of zero is restored as an unspecified level. The original file stays intact. The flag allows a temporary single-address firewall rule only if the Azure SQL connection reports that address as blocked. The helper removes its own rule in a finally block.
 
-The existing SQL credentials are in the ignored local environment file. The teacher key is in `.local/teacher.key` with owner-only permissions. Paste it into **Teacher sign in** before showing any private files. Keep the key and every signed URL off screen. A browser reload clears the in-memory teacher session.
+The existing SQL credentials are in the ignored local environment file. The UI signs in with the three demo accounts shown in its sign-in dialog (teacher `ms.lin@scorevault.local`, student `wei@scorevault.local`, admin `admin@scorevault.local`; password `Practice2026!`). The older studio key in `.local/teacher.key` is still accepted by the scores API but no longer asked for on screen. Keep credentials and every signed URL off screen.
 
-Use the two files in `demo/`. The historical Moonlight record contains test placeholders, which are deliberately unavailable for playback. The two original container read links appeared in an earlier revision and were dated to expire on 1 February 2027. No new media goes into those containers. Do not reuse old links. The current workflow trigger is named library and all signed callbacks are resolved on the server.
+The library is seeded with the Public-domain staff pairs under `../CW2_需求分析/候选素材/` (Ave Maria, Ogrodzie Oliwny) — both score PDF and demo video. The old `demo/Window-Light` files are numbered-notation study material from the previous version: do not upload them to the new library (the brief asks for five-line staff notation). Historical placeholder rows were removed. The current workflow trigger is named library and all signed callbacks are resolved on the server.
 
 ## Check and stop
 

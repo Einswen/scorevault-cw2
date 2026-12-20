@@ -1,0 +1,172 @@
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "2.0.0.0",
+  "parameters": {
+    "$connections": {
+      "type": "Object",
+      "defaultValue": {}
+    }
+  },
+  "triggers": {
+    "library": {
+      "type": "Request",
+      "kind": "Http",
+      "inputs": {
+        "method": "POST",
+        "relativePath": "classroom/upload",
+        "schema": {
+          "type": "object"
+        }
+      }
+    }
+  },
+  "actions": {
+    "Insert_row": {
+      "type": "ApiConnection",
+      "inputs": {
+        "host": {
+          "connection": {
+            "name": "@parameters('$connections')['scorevault-sql']['connectionId']"
+          }
+        },
+        "method": "post",
+        "path": "/v2/datasets/default,default/tables/@{encodeURIComponent(encodeURIComponent('[dbo].[classroom]'))}/items",
+        "retryPolicy": {
+          "type": "none"
+        },
+        "body": {
+          "kind": "@triggerBody()?['kind']",
+          "owner_id": "@triggerBody()?['owner_id']",
+          "ref_id": "@triggerBody()?['ref_id']",
+          "status": "@triggerBody()?['status']",
+          "payload": "@triggerBody()?['payload']",
+          "file_name": "@triggerBody()?['file_name']"
+        }
+      },
+      "runAfter": {}
+    },
+    "Insert_failed": {
+      "type": "Response",
+      "kind": "Http",
+      "inputs": {
+        "statusCode": 502,
+        "body": {
+          "error": "SQL insert failed."
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        }
+      },
+      "runAfter": {
+        "Insert_row": [
+          "Failed",
+          "TimedOut"
+        ]
+      }
+    },
+    "Create_blob": {
+      "type": "ApiConnection",
+      "inputs": {
+        "host": {
+          "connection": {
+            "name": "@parameters('$connections')['scorevault-blob']['connectionId']"
+          }
+        },
+        "method": "post",
+        "path": "/datasets/default/files",
+        "queries": {
+          "folderPath": "library",
+          "name": "@{concat(string(body('Insert_row')['id']), '/video/', triggerBody()?['file_name'])}"
+        },
+        "body": "@base64ToBinary(triggerBody()['file_content'])"
+      },
+      "runAfter": {
+        "Insert_row": [
+          "Succeeded"
+        ]
+      }
+    },
+    "Publish": {
+      "type": "ApiConnection",
+      "inputs": {
+        "host": {
+          "connection": {
+            "name": "@parameters('$connections')['scorevault-sql']['connectionId']"
+          }
+        },
+        "method": "patch",
+        "path": "/v2/datasets/default,default/tables/@{encodeURIComponent(encodeURIComponent('[dbo].[classroom]'))}/items/@{body('Insert_row')['id']}",
+        "body": {
+          "blob_path": "@{concat('library/', string(body('Insert_row')['id']), '/video/', triggerBody()?['file_name'])}",
+          "file_sha256": "@triggerBody()?['file_sha256']",
+          "file_bytes": "@triggerBody()?['file_bytes']",
+          "updated_at": "@utcNow()"
+        }
+      },
+      "runAfter": {
+        "Create_blob": [
+          "Succeeded"
+        ]
+      }
+    },
+    "Saved": {
+      "type": "Response",
+      "kind": "Http",
+      "inputs": {
+        "statusCode": 201,
+        "body": {
+          "id": "@body('Insert_row')['id']",
+          "media": "video"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        }
+      },
+      "runAfter": {
+        "Publish": [
+          "Succeeded"
+        ]
+      }
+    },
+    "Publish_failed": {
+      "type": "Response",
+      "kind": "Http",
+      "inputs": {
+        "statusCode": 502,
+        "body": {
+          "error": "Blob saved but SQL publication failed.",
+          "id": "@body('Insert_row')['id']"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        }
+      },
+      "runAfter": {
+        "Publish": [
+          "Failed",
+          "TimedOut"
+        ]
+      }
+    },
+    "Upload_failed": {
+      "type": "Response",
+      "kind": "Http",
+      "inputs": {
+        "statusCode": 502,
+        "body": {
+          "error": "Blob upload failed.",
+          "id": "@body('Insert_row')['id']"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        }
+      },
+      "runAfter": {
+        "Create_blob": [
+          "Failed",
+          "TimedOut"
+        ]
+      }
+    }
+  }
+}

@@ -83,7 +83,7 @@ def catalogue(is_teacher=False):
 
 def public_fields(row, is_teacher):
     # No storage paths, connector metadata, or private evidence in the public catalogue.
-    fields = ('id title composer instrument genre difficulty key_signature license_type description '
+    fields = ('id owner_id title composer instrument genre difficulty key_signature license_type description '
               'score_access score_file_name score_bytes score_sha256 video_license video_access '
               'video_file_name video_bytes video_sha256 status created_at updated_at').split()
     if is_teacher:

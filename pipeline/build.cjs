@@ -9,11 +9,11 @@ fs.mkdirSync(root,{recursive:true});
 const source = name => fs.readFileSync("frontend/" + name,"utf8");
 const ids = [...source("index.html").matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
 assert.equal(ids.length, new Set(ids).size, "Duplicate element ID");
-for (const id of ["rows","score-form","btn-new","detail","panel","status","btn-log","btn-stats"]) assert(ids.includes(id));
+for (const id of ["app","toasts","modal","tools"]) assert(ids.includes(id));
 for (const key of ["raa","ria","cia","uia","dia","vup"]) {
   const definition = JSON.parse(fs.readFileSync("infra/workflows/"+key+".json"));
   const {method,relativePath} = definition.triggers.library.inputs;
-  const contract = JSON.parse(source("api.json")).routes[key.toUpperCase()];
+  const contract = JSON.parse(source("api.json")).scores[key.toUpperCase()];
   assert.equal(contract,method+" /api/"+relativePath);
   assert(!JSON.stringify(definition).includes("sig="));
 }
@@ -25,4 +25,7 @@ for (const name of files) {
   console.log(name,crypto.createHash("sha256").update(content).digest("hex").slice(0,16));
 }
 assert.deepEqual(fs.readdirSync(root).sort(),files.sort(),"Unapproved files in published artifact");
-console.log("Validated six HTTP contracts and five static files.");
+for (const key of ["classroom_raa","classroom_cia","classroom_ria","classroom_uia","classroom_dia","classroom_upload"]) {
+  assert(fs.existsSync("infra/workflows/"+key+".json"), "Missing classroom definition");
+}
+console.log("Validated six score contracts, six classroom definitions and five static files.");

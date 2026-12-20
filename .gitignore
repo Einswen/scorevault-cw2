@@ -15,3 +15,5 @@ function*.zip
 
 .local/
 *.pyc
+
+functions/local.settings.json

@@ -13,7 +13,7 @@ from .api import Problem
 
 TYPES = {'.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
          '.mid': 'audio/midi', '.midi': 'audio/midi', '.musicxml': 'application/vnd.recordare.musicxml+xml',
-         '.xml': 'application/xml', '.mp4': 'video/mp4'}
+         '.xml': 'application/xml', '.mp4': 'video/mp4', '.webm': 'video/webm'}
 
 
 def text(obj, key, limit, required=False):
@@ -64,7 +64,7 @@ def attachment(obj, kind):
     ext = PurePath(name).suffix.lower()
     if name.startswith('.') or any(ord(c) < 32 or c in '/\\?#%":*<>|' for c in name):
         raise Problem(400, 'Use a simple file name without paths or special characters.')
-    if ext not in TYPES or (kind == 'video') != (ext == '.mp4'):
+    if ext not in TYPES or (kind == 'video') != (ext in ('.mp4', '.webm')):
         raise Problem(415, 'Unsupported file format.')
     content = obj.get('file_content')
     limit = (12 if kind == 'video' else 6) * 1024 * 1024
@@ -80,6 +80,7 @@ def attachment(obj, kind):
         raise Problem(413, 'File is too large.')
     valid = ((ext == '.pdf' and raw.startswith(b'%PDF-') and b'%%EOF' in raw[-1024:])
              or (ext == '.mp4' and raw[4:8] == b'ftyp' and b'moov' in raw and b'mdat' in raw)
+             or (ext == '.webm' and raw[:4] == b'\x1aE\xdf\xa3' and b'webm' in raw[:64])
              or (ext == '.png' and raw.startswith(b'\x89PNG\r\n\x1a\n') and b'IEND' in raw[-16:])
              or (ext in ('.jpeg', '.jpg') and raw.startswith(b'\xff\xd8\xff') and raw.endswith(b'\xff\xd9'))
              or (ext in ('.mid', '.midi') and raw.startswith(b'MThd') and b'MTrk' in raw)
@@ -149,6 +150,6 @@ def issue(row, kind, is_teacher):
     token = generate_blob_sas(account_name=blob.account_name, container_name='library', blob_name=path,
                               account_key=blob.credential.account_key, permission=BlobSasPermissions(read=True),
                               protocol='https', expiry=expires, content_type=TYPES[ext],
-                              content_disposition='inline' if ext in ('.pdf','.mp4','.png','.jpg','.jpeg') else 'attachment')
+                              content_disposition='inline' if ext in ('.pdf','.mp4','.webm','.png','.jpg','.jpeg') else 'attachment')
     logging.info("SAS_ISSUED id=%s asset=%s viewer=%s", ident, kind, 'teacher' if is_teacher else 'reader')
     return {'url': blob.url + '?' + token, 'expires': expires.isoformat(), 'bytes': row[kind + '_bytes']}

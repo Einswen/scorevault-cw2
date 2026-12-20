@@ -1,15 +1,27 @@
 {
-  "service": "ScoreVault",
-  "routes": {
+  "service": "ScoreVault — shared practice studio",
+  "base": "https://func-scorevault-b01089110.azurewebsites.net/api",
+  "auth": "POST /auth/login returns a signed bearer token (uid, role, 30 days).",
+  "scores": {
     "RAA": "GET /api/scores",
     "CIA": "POST /api/scores",
     "RIA": "GET /api/scores/{id}",
     "UIA": "PUT /api/scores/{id}",
     "DIA": "DELETE /api/scores/{id}",
     "VUP": "POST /api/scores/{id}/video",
+    "read": "GET /api/scores/{id}/{score|video} (two-minute SAS)",
     "check": "GET /api/scores/{id}/check",
     "stats": "GET /api/stats",
-    "translate": "POST /api/translate",
-    "read": "GET /api/scores/{id}/{score|video}"
+    "translate": "POST /api/translate"
+  },
+  "classroom": {
+    "workflows": "classroom_raa / cia / ria / uia / dia / upload (dbo.classroom, kind = user|binding|assignment|submission|notification)",
+    "users": "GET /teaching/users",
+    "bindings": "GET|POST /teaching/bindings; PUT|DELETE /teaching/bindings/{id}",
+    "assignments": "GET|POST /teaching/assignments; PUT|DELETE /teaching/assignments/{id}",
+    "submissions": "GET|POST /teaching/submissions; PUT /teaching/submissions/{id}",
+    "submission-video": "GET /teaching/submission-video/{id} (two-minute SAS)",
+    "notifications": "GET /teaching/notifications; PUT|DELETE /teaching/notifications/{id}",
+    "auth": "POST /auth/register, POST /auth/login, GET /auth/me"
   }
 }

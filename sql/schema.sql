@@ -32,3 +32,26 @@ GO
 IF COL_LENGTH('dbo.scores','score_access') IS NULL
     THROW 50001, 'Existing schema differs. Back up and migrate before running this release.', 1;
 GO
+
+-- Teaching layer: teacher/student accounts, bindings, assignments, submissions and notifications.
+-- Records of different kinds share one table; the JSON payload carries kind-specific fields.
+IF OBJECT_ID('dbo.classroom', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.classroom (
+        id INT IDENTITY(1,1) PRIMARY KEY,
+        kind VARCHAR(20) NOT NULL,
+        owner_id INT NULL,
+        ref_id INT NULL,
+        status VARCHAR(20) NULL,
+        payload NVARCHAR(MAX) NOT NULL,
+        file_name NVARCHAR(255), blob_path NVARCHAR(500),
+        file_sha256 CHAR(64), file_bytes INT,
+        created_at DATETIME2(6) NOT NULL DEFAULT SYSUTCDATETIME(),
+        updated_at DATETIME2(6) NULL
+    );
+    CREATE INDEX ix_classroom_kind ON dbo.classroom(kind, id DESC);
+END;
+GO
+IF COL_LENGTH('dbo.scores','owner_id') IS NULL
+    ALTER TABLE dbo.scores ADD owner_id INT NULL;
+GO

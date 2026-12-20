@@ -13,6 +13,7 @@ from azure.storage.blob import BlobServiceClient, BlobSasPermissions, generate_b
 
 from cloud import Cloud, LOCAL, ORIGIN, ROOT, SITE, STORAGE
 from workflows import definitions
+from workflows_classroom import definitions as classroom_definitions
 
 
 def package():
@@ -27,6 +28,7 @@ def package():
                 if (not f.is_file() or '__pycache__' in f.parts or f.suffix == '.pyc' or
                     (base == ROOT / 'functions' and (rel.parts[0].startswith('.') or f.name == 'local.settings.json'))):
                     continue
+                os.chmod(f, 0o644)
                 archive.write(f, rel.as_posix())
     with zipfile.ZipFile(path) as archive:
         assert archive.testzip() is None
@@ -38,7 +40,8 @@ def package():
 
 def deploy(path):
     client = Cloud()
-    names = list(definitions())
+    definitions_all = {**definitions(), **classroom_definitions()}
+    names = list(definitions_all)
     with ThreadPoolExecutor(5) as pool:
         callbacks = dict(zip(names, pool.map(client.callback, names)))
     settings = client.settings()
@@ -52,8 +55,10 @@ def deploy(path):
         pass
     assert not service.get_container_client('library').get_container_properties().public_access
     for name, url in callbacks.items():
-        assert '/triggers/library/paths/invoke/scores' in url
+        assert '/triggers/library/paths/invoke/' in url, name
         settings[name.upper() + '_URL'] = url
+    if not settings.get('SESSION_SECRET'):
+        settings['SESSION_SECRET'] = secrets.token_urlsafe(32)
     teacher = LOCAL / 'teacher.key'
     if not teacher.exists():
         if 'TEACHER_HASH' in settings:
