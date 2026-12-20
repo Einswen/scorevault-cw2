@@ -278,7 +278,7 @@ function viewLibrary() {
     </select>
   </div>
   <div class="score-grid" id="score-grid">${cards}</div>
-  <p class="muted small" style="margin-top:26px">Every sample here is public-domain staff notation from Wikimedia Commons — no simplified numbered notation.</p>`;
+  <p class="muted small" style="margin-top:26px">Sample scores are public domain — from Wikimedia Commons.</p>`;
   shell(html, `<strong>Library</strong> · shared staff scores`);
   libraryList();
 }
@@ -816,7 +816,7 @@ function renderTools() {
       <div class="tool-row"><button class="btn ghost small" data-action="bpm-step" data-step="-5">−5</button><button class="btn ghost small" data-action="bpm-step" data-step="5">+5</button>
         <select class="plain grow" id="beats-select" aria-label="Beats per bar">${[2, 3, 4, 6].map(n => `<option value="${n}" ${n === metro.beats ? "selected" : ""}>${n} beats per bar</option>`).join("")}</select></div>
       <div class="tool-row"><button class="btn ${metro.running ? "danger" : ""} grow" data-action="metro-toggle">${metro.running ? "Stop" : "Start"}</button><button class="btn ghost" data-action="metro-tap">Tap tempo</button></div>
-      <p class="muted small" style="margin-top:10px">The click is synthesised in your browser with the Web Audio API.</p>`;
+      <p class="muted small" style="margin-top:10px">Set a tempo and press start to keep a steady beat.</p>`;
     $("#bpm-range").addEventListener("input", e => setBpm(Number(e.target.value)));
     $("#beats-select").addEventListener("change", e => { metro.beats = Number(e.target.value); if (metro.running) stopMetro(); renderTools(); });
   } else if (state.tool === "tuner") {
@@ -824,7 +824,7 @@ function renderTools() {
       <div class="tuner-note" id="tuner-note">—</div><div class="tuner-cents" id="tuner-cents">${tuner.active ? "Play a sustained note…" : "Microphone is off"}</div>
       <div class="tuner-meter"><span class="tick"></span><span class="needle" id="tuner-needle"></span></div>
       <div class="tool-row"><button class="btn ${tuner.active ? "danger" : ""} grow" data-action="tuner-toggle">${tuner.active ? "Stop listening" : "Start microphone"}</button></div>
-      <p class="muted small" style="margin-top:10px">${tuner.active ? "Play one clear note. Audio is analysed locally and is never uploaded." : "The tuner asks for microphone access. Audio stays in this device."}</p>`;
+      <p class="muted small" style="margin-top:10px">${tuner.active ? "Play one clear note." : "Allow microphone access when you are ready to tune."}</p>`;
   }
 }
 function setBpm(v) {

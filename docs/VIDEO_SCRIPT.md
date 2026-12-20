@@ -6,7 +6,7 @@ Use your own voice and camera unless excused. Keep to about 4 minutes 40 seconds
 
 - Start the resources with [PAUSED.md](PAUSED.md); open the site and sign in as the teacher — read the account from the local `../CW2_演示账号.txt` (never shown in the app).
 - Open tabs: resource group, Azure SQL Query Editor (tables `dbo.scores` and `dbo.classroom`), storage `library` container, the Logic Apps run history (one score CIA, one classroom CIA), the Function app → Functions, Azure AI Translator, GitHub and a green Azure DevOps run.
-- Have `../CW2_需求分析/候选素材/Ave_Maria_F.Schubert_C_major.pdf` and its `.webm` ready for a new upload; they are Public domain from Wikimedia Commons.
+- For the live upload use the local folder `../CW2_录屏包/演示上传素材/`: `01_曲谱_Minuet_in_G_BWV_Anh_114.pdf` + `02_演示视频_...mp4` for the teacher upload, and `03_演奏者视频_模拟学生提交.mp4` for the student hand-in (all Public domain from Wikimedia Commons). Its `说明_录屏时怎么用.txt` has the exact form values.
 - Sign in with the local demo accounts file. Passwords stay off screen. Do not show SAS query strings or app settings.
 
 ## Recording beats
