@@ -397,7 +397,6 @@ function scoreFormModal(existing) {
         <label class="field"><span>Who can play the video?</span><select class="plain" name="video_access"><option value="PUBLIC">Everyone</option><option value="PRIVATE">Only me and my teacher</option></select></label>
         <label class="field" style="grid-column:1/-1"><span>Video rights reference *</span><input class="plain" name="video_evidence" maxlength="200" placeholder="e.g. Wikimedia Commons · public domain"></label>
       </div></div>` : ""}
-      <p class="form-note" style="margin-top:12px">Please upload staff notation only (五线谱/五線譜). Files stay private in Azure Blob storage; links are issued on request and expire after two minutes.</p>
       <p class="form-error" id="score-error" role="alert"></p>
     </div>
     <div class="modal-foot"><button type="button" class="btn ghost" data-action="close-modal">Cancel</button><button class="btn" type="submit" id="score-submit">${existing ? "Save changes" : "Publish score"}</button></div>
@@ -646,7 +645,7 @@ function renderAssignment() {
     subHtml = `<form id="submission-form">
       <label class="field"><span>Your performance video * (MP4 or WebM, up to 12 MB)</span><div class="file-drop"><input id="submission-file" type="file" accept="video/mp4,video/webm" required></div></label>
       <label class="field" style="margin-top:12px"><span>A short note for your teacher (optional)</span><textarea class="plain" name="note" maxlength="1000" rows="2" placeholder="e.g. Bars 1–8, slow practice."></textarea></label>
-      <p class="form-note">The recording is stored privately in Azure Blob storage. Only you and your teacher can play it; links expire after two minutes.</p>
+      <p class="form-note">Only you and your teacher can watch this recording.</p>
       <p class="form-error" id="submission-error" role="alert"></p>
       <button class="btn" type="submit" id="submission-submit" style="margin-top:12px">${icon("upload")} Hand in my performance</button>
     </form>`;
@@ -692,10 +691,10 @@ function renderAssignment() {
 /* ----------------------------- submissions ----------------------------- */
 async function watchSubmission(id, slot, studentView) {
   if (!slot) return;
-  slot.innerHTML = `<p class="muted small">Preparing a private link…</p>`;
+  slot.innerHTML = `<p class="muted small">Loading video…</p>`;
   try {
     const d = await api(`teaching/submission-video/${id}`);
-    slot.innerHTML = `<video class="demo-video" controls preload="metadata" src="${esc(d.url)}"></video><p class="muted small">Link valid for two minutes · ${esc(d.name || "")}</p>`;
+    slot.innerHTML = `<video class="demo-video" controls preload="metadata" src="${esc(d.url)}"></video><p class="muted small">${esc(d.name || "")}</p>`;
   } catch (e) { slot.innerHTML = `<p class="form-error">${esc(e.message)}</p>`; }
 }
 function bindFeedbackForms() {
