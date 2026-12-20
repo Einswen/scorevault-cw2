@@ -791,7 +791,9 @@ async function watchSubmission(id, slot, studentView) {
   slot.innerHTML = `<p class="muted small">Loading video…</p>`;
   try {
     const d = await api(`teaching/submission-video/${id}`);
-    slot.innerHTML = `<video class="demo-video" controls preload="metadata" src="${esc(d.url)}"></video><p class="muted small">${esc(d.name || "")}</p>`;
+    const length = d.duration_seconds ? " · " + Number(d.duration_seconds).toFixed(1) + " s" : "";
+    const check = d.review === "verified" ? "File verified" : "File check pending";
+    slot.innerHTML = `<div class="detail-actions"><span class="pill ${d.review === "verified" ? "green" : ""}">${check}${length}</span><small>${(d.bytes / 1048576).toFixed(1)} MiB</small></div><video class="demo-video" controls preload="metadata" src="${esc(d.url)}"></video><p class="muted small">${esc(d.name || "")}</p>`;
   } catch (e) { slot.innerHTML = `<p class="form-error">${esc(e.message)}</p>`; }
 }
 function bindFeedbackForms() {

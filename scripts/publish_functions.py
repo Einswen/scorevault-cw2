@@ -33,7 +33,7 @@ def package():
     with zipfile.ZipFile(path) as archive:
         assert archive.testzip() is None
         assert set(['host.json', 'catalogue/function.json', 'translate/function.json', 'stats/function.json',
-                    'shared/api.py', 'shared/media.py']) <= set(archive.namelist())
+                    'shared/api.py', 'shared/media.py', 'review/function.json', 'review/__init__.py']) <= set(archive.namelist())
     print('Validated function package', path.stat().st_size, 'bytes', flush=True)
     return path
 

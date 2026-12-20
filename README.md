@@ -34,7 +34,8 @@ Demo credentials are kept **locally** in `../CW2_演示账号.txt` (not committe
 | Logic Apps (Switzerland North) — 6 score workflows RAA/CIA/RIA/UIA/DIA/VUP | score CRUD + score/demo upload |
 | Logic Apps — 6 classroom workflows `classroom_raa/cia/ria/uia/dia/upload` | teaching-layer CRUD and submission file upload |
 | Azure Functions (Python) — `catalogue`, `auth`, `teaching`, `translate`, `stats` | HTTP API, ownership checks, SAS issuing, password hashing, tokens, translation |
-| Azure AI Translator | advanced feature: translates the saved practice notes |
+| Azure Queue Storage + queue-triggered review Function | after upload, a submission ID goes to scorevault-review. The worker verifies size and SHA-256, extracts MP4 movie duration and stores the result in private Blob metadata. Replays skip completed checks. |
+| Azure AI Translator | translates authorised annotations and practice notes |
 | Azure DevOps pipeline + GitHub | CI build and approved static release with post-deployment browser checks (see `pipeline/azure-pipelines.yml`) |
 
 New: `functions/auth/__init__.py`, `functions/teaching/__init__.py`, `functions/shared/accounts.py`, `functions/shared/classroom.py`, `scripts/workflows_classroom.py`, `scripts/deploy_classroom.py`.

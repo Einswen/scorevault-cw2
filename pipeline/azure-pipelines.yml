@@ -20,7 +20,7 @@ steps:
 
   - script: |
       set -e
-      python3 -m compileall -q scripts functions/catalogue functions/shared functions/translate functions/stats functions/auth functions/teaching
+      python3 -m compileall -q scripts functions/catalogue functions/shared functions/translate functions/stats functions/auth functions/teaching functions/review
       if [ -n "$SV_PYTHON" ]; then
         "$SV_PYTHON" scripts/deploy_workflows.py
         "$SV_PYTHON" scripts/deploy_classroom.py

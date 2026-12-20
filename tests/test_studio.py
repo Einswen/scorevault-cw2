@@ -75,7 +75,7 @@ class Studio(unittest.TestCase):
     def test_admin_cannot_open_or_change_homework(self, listing, actor):
         for kind,method in [('assignments','GET'), ('submissions','PUT'),('submission-video','GET'),
                             ('assignments','DELETE'), ('bindings','GET')]:
-            self.assertEqual(teaching.main(request(kind,method,'20')).status_code,403)
+            self.assertEqual(teaching.main(request(kind,method,'20'), None).status_code,403)
         listing.assert_not_called()
 
     def test_submission_participants(self):
@@ -105,5 +105,41 @@ class Studio(unittest.TestCase):
     @patch('teaching.all_records',side_effect=[[dict(STUDENT,kind='user')],[dict(kind='binding',owner_id=7,ref_id=3,status='active')]])
     @patch('teaching.call',return_value=(PRIVATE,{}))
     def test_reject_private_homework(self,*_):
-        result=teaching.main(request('assignments','POST',data=dict(student_id=7,score_id=9,annotation='Slowly')))
+        result=teaching.main(request('assignments','POST',data=dict(student_id=7,score_id=9,annotation='Slowly')), None)
         self.assertEqual(result.status_code,409)
+
+
+class Recording(unittest.TestCase):
+    def test_movie_header(self):
+        import struct
+        from review import duration
+        def box(tag, raw):
+            return struct.pack('>I4s', len(raw)+8, tag)+raw
+        for data in [b'\0'*12 + struct.pack('>II',1000,40040),
+                     b'\1'+b'\0'*19 + struct.pack('>IQ',1000,40040)]:
+            body = box(b'moov',box(b'mvhd',data))
+            self.assertEqual(duration(body),40.0)
+            self.assertIsNone(duration(body[:-1]))
+        self.assertIsNone(duration(b'\0'*20))
+
+    @patch.dict('os.environ', {'AzureWebJobsStorage':'fixture'})
+    @patch('review.classroom.get')
+    @patch('review.BlobClient.from_connection_string')
+    def test_queue_integrity_and_replay(self, factory, get):
+        import hashlib
+        import review
+        from unittest.mock import Mock
+        raw = b'recording'
+        get.return_value = dict(SUB,file_bytes=len(raw),file_sha256=hashlib.sha256(raw).hexdigest())
+        client = factory.return_value
+        props = client.get_blob_properties.return_value
+        props.size = len(raw)
+        props.metadata = {}
+        client.download_blob.return_value.readall.return_value = raw
+        job = Mock()
+        job.get_body.return_value = b'20'
+        review.main(job)
+        props.metadata = client.set_blob_metadata.call_args.args[0]
+        self.assertEqual(props.metadata['sv_review'],'verified')
+        review.main(job)
+        self.assertEqual(client.set_blob_metadata.call_count,1)

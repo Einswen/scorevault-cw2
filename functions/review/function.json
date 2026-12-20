@@ -1,0 +1,6 @@
+{
+  "scriptFile": "__init__.py",
+  "bindings": [
+    {"type":"queueTrigger","name":"job","direction":"in","queueName":"scorevault-review","connection":"AzureWebJobsStorage"}
+  ]
+}

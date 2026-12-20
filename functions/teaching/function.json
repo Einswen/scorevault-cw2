@@ -6,13 +6,25 @@
       "type": "httpTrigger",
       "direction": "in",
       "name": "req",
-      "methods": ["get", "post", "put", "delete"],
+      "methods": [
+        "get",
+        "post",
+        "put",
+        "delete"
+      ],
       "route": "teaching/{kind?}/{id?}"
     },
     {
       "type": "http",
       "direction": "out",
       "name": "$return"
+    },
+    {
+      "name": "review",
+      "type": "queue",
+      "direction": "out",
+      "queueName": "scorevault-review",
+      "connection": "AzureWebJobsStorage"
     }
   ]
 }

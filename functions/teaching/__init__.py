@@ -28,7 +28,7 @@ def notification(user_id, text, category, ref_id):
                      payload={'text': text, 'category': category, 'read': False})
 
 
-def handle(req):
+def handle(req, review):
     who = actor_or_401(req)
     uid, role = who.get('id'), who.get('role')
     kind = req.route_params.get('kind')
@@ -81,7 +81,12 @@ def handle(req):
             path = blob_path[len('library/'):]
             blob = BlobClient.from_connection_string(__import__('os').environ['AzureWebJobsStorage'], 'library', path,
                                                      retry_total=1, connection_timeout=5, read_timeout=10)
-            if blob.get_blob_properties().size != row.get('file_bytes'):
+            props = blob.get_blob_properties()
+            meta = props.metadata or {}
+            if meta.get('sv_review') == 'mismatch' or (meta.get('sv_sha256') and
+                                                      meta['sv_sha256'] != row.get('file_sha256')):
+                raise Problem(409, 'This recording failed its file check.')
+            if props.size != row.get('file_bytes'):
                 raise Problem(409, 'Recording size does not match the catalogue.')
             expires = datetime.now(timezone.utc) + timedelta(minutes=2)
             token = generate_blob_sas(account_name=blob.account_name, container_name='library', blob_name=path,
@@ -89,7 +94,8 @@ def handle(req):
                                       protocol='https', expiry=expires, content_type=TYPES.get(name.rsplit('.', 1)[-1].lower(), 'application/octet-stream'),
                                       content_disposition='inline')
             return response({'url': blob.url + '?' + token, 'expires': expires.isoformat(), 'name': name,
-                             'bytes': row.get('file_bytes')})
+                             'bytes': row.get('file_bytes'), 'review': meta.get('sv_review','pending'),
+                             'duration_seconds': meta.get('sv_seconds'), 'checked_at': meta.get('sv_checked')})
         raise Problem(404, 'Unknown classroom resource.')
 
     if req.method == 'POST':
@@ -168,6 +174,7 @@ def handle(req):
                        'note': note, 'submitted_at': datetime.now(timezone.utc).isoformat()}
             result = classroom.upload('submission', owner_id=uid, ref_id=assignment_id, status='uploading',
                                       payload=payload, **meta)
+            review.set(str(int(result['id'])))
             classroom.update(assignment_id, status='submitted')
             if assignment.get('teacher_id'):
                 notification(assignment['teacher_id'],
@@ -251,5 +258,5 @@ def handle(req):
     raise Problem(405, 'Method not supported on this resource.')
 
 
-def main(req: func.HttpRequest) -> func.HttpResponse:
-    return endpoint(handle)(req)
+def main(req: func.HttpRequest, review: func.Out[str]) -> func.HttpResponse:
+    return endpoint(lambda request: handle(request, review))(req)
