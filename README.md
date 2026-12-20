@@ -8,15 +8,7 @@ COM682 CW2. A teacher–student practice platform for **five-line staff notation
 
 <https://stscorevaultb01089110.z55.web.core.windows.net/>
 
-Demo accounts (password for all three: `Practice2026!`):
-
-| Role | Email | What to look at |
-| --- | --- | --- |
-| Teacher | `ms.lin@scorevault.local` | Studio → join requests, homework, submissions and feedback |
-| Student | `wei@scorevault.local` | Studio → assignments, notification page, submit a performance |
-| Administrator | `admin@scorevault.local` | Admin desk → edit or delete any score; everyone's accounts |
-
-Library browsing works signed out. The API and SQL database can be paused between sessions — see [docs/PAUSED.md](docs/PAUSED.md).
+Demo credentials are kept **locally** in `../CW2_演示账号.txt` (not committed, not shown on the site). The sign-in dialog no longer displays them.
 
 ## What the product does
 

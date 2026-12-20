@@ -761,7 +761,6 @@ function openAuth(mode = "login") {
     <div class="modal-body">
       <div class="auth-tabs"><button type="button" data-authtab="login" class="${mode === "login" ? "on" : ""}">Sign in</button><button type="button" data-authtab="register" class="${mode === "register" ? "on" : ""}">Create account</button></div>
       <div id="auth-area"></div>
-      <div class="account-hint"><strong>Demo accounts</strong><br>Teacher: <code>ms.lin@scorevault.local</code> · Student: <code>wei@scorevault.local</code> · Admin: <code>admin@scorevault.local</code><br>Password for all three: <code>Practice2026!</code></div>
     </div>`);
   renderAuthArea(mode);
   $$("[data-authtab]").forEach(b => b.addEventListener("click", () => { renderAuthArea(b.dataset.authtab); $$("[data-authtab]").forEach(x => x.classList.toggle("on", x.dataset.authtab === b.dataset.authtab)); }));

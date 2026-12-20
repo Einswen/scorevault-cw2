@@ -4,10 +4,10 @@ Use your own voice and camera unless excused. Keep to about 4 minutes 40 seconds
 
 ## Before recording
 
-- Start the resources with [PAUSED.md](PAUSED.md); open the site and sign in as the teacher (`ms.lin@scorevault.local` / `Practice2026!`).
+- Start the resources with [PAUSED.md](PAUSED.md); open the site and sign in as the teacher — read the account from the local `../CW2_演示账号.txt` (never shown in the app).
 - Open tabs: resource group, Azure SQL Query Editor (tables `dbo.scores` and `dbo.classroom`), storage `library` container, the Logic Apps run history (one score CIA, one classroom CIA), the Function app → Functions, Azure AI Translator, GitHub and a green Azure DevOps run.
 - Have `../CW2_需求分析/候选素材/Ave_Maria_F.Schubert_C_major.pdf` and its `.webm` ready for a new upload; they are Public domain from Wikimedia Commons.
-- Use the demo accounts on the sign-in dialog. Passwords stay off screen. Do not show SAS query strings or app settings.
+- Sign in with the local demo accounts file. Passwords stay off screen. Do not show SAS query strings or app settings.
 
 ## Recording beats
 

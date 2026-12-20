@@ -3,6 +3,8 @@ const assert = require("node:assert/strict");
 const {chromium} = require("playwright");
 const origin = "https://stscorevaultb01089110.z55.web.core.windows.net/";
 const errors = [];
+const demoEmail = process.env.SV_DEMO_EMAIL || "";
+const demoPassword = process.env.SV_DEMO_PASSWORD || "";
 
 async function exercise(browser, width) {
   const page = await browser.newPage({viewport: {width, height: width === 390 ? 844 : 1000}});
@@ -18,16 +20,19 @@ async function exercise(browser, width) {
     await page.locator(".detail-head h1").waitFor();
     assert.ok(await page.locator(".viewer iframe, .viewer img").count() > 0, "staff score viewer renders");
     await page.goto(origin + "#/library", {waitUntil: "domcontentloaded"});
-    await page.locator('[data-action="open-auth"]').first().click();
-    await page.fill('#login-form input[name="email"]', "ms.lin@scorevault.local");
-    await page.fill('#login-form input[name="password"]', "Practice2026!");
-    await page.locator('#login-form button[type="submit"]').click();
-    await page.waitForFunction(() => !document.getElementById("modal").open, {timeout: 60000});
-    await page.goto(origin + "#/studio", {waitUntil: "domcontentloaded"});
-    await page.getByText("Homework you set").waitFor();
-    assert.ok(await page.locator(".assign-card").count() >= 0);
-    await page.locator('[data-action="signout"]').click();
-    await page.locator('[data-action="open-auth"]').first().waitFor();
+    if (demoEmail && demoPassword) {
+      await page.locator('[data-action="open-auth"]').first().click();
+      await page.fill('#login-form input[name="email"]', demoEmail);
+      await page.fill('#login-form input[name="password"]', demoPassword);
+      await page.locator('#login-form button[type="submit"]').click();
+      await page.waitForFunction(() => !document.getElementById("modal").open, {timeout: 60000});
+      await page.goto(origin + "#/studio", {waitUntil: "domcontentloaded"});
+      await page.getByText("Homework you set").waitFor();
+      await page.locator('[data-action="signout"]').click();
+      await page.locator('[data-action="open-auth"]').first().waitFor();
+    } else {
+      console.log("Sign-in check skipped: set SV_DEMO_EMAIL / SV_DEMO_PASSWORD from the local accounts file");
+    }
     assert.deepEqual(errors, [], "no page errors");
     console.log("Studio UI", width, "px PASS");
   } finally {
