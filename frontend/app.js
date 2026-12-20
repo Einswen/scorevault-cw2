@@ -8,6 +8,7 @@ const esc = value => String(value ?? "").replace(/[&<>"']/g,
 const labels = {ORIGINAL:"Original", PUBLIC_DOMAIN:"Public domain", LICENSED:"Licensed",
   CLASSROOM_ONLY:"Classroom copy", PRIVATE:"Teacher only", PUBLIC:"Everyone"};
 const log = [];
+let translation = null;
 let rows = [], current = null, editing = null, key = "", detailVersion = 0, listVersion = 0, saving = false;
 function status(text = "", error = false) {
   $("#status").textContent = text;
@@ -19,13 +20,19 @@ async function request(path, method = "GET", data, token = key) {
   if (data) headers["Content-Type"] = "application/json";
   if (token) headers.Authorization = "Bearer " + token;
   const start = performance.now();
-  const event = {url: API + "/api/" + path, method};
+  const event = {url: API + "/api/" + path, method, path, role: token ? "Teacher" : "Reader"};
   try {
     const res = await fetch(event.url, {method, headers, cache:"no-store",
       body: data && JSON.stringify(data), signal: AbortSignal.timeout(95000)});
     event.code = res.status;
     const out = res.status === 204 ? {} : await res.json().catch(() => null);
     if (out?.trace) event.trace = out.trace;
+    if (res.status === 204 && method === "DELETE" && res.headers.get("X-Workflow-Uri")) {
+      event.trace = {operation:"DIA", uri:res.headers.get("X-Workflow-Uri"), run:res.headers.get("X-Workflow-Run")};
+    }
+    if (event.trace?.uri) event.trace.uri = event.trace.uri.split(/[?#]/)[0];
+    if (path === "scores" && method === "POST" && out?.id) event.created = Number(out.id);
+    if (path === "translate") event.record = Number(data.id);
     if (!res.ok || !out) {
       const failure = new Error(`${res.status} · ${out?.error || "Service unavailable. Try refreshing."}`);
       failure.code = res.status;
@@ -67,7 +74,7 @@ function setMode() {
 }
 function resetDetail() {
   detailVersion++;
-  current = null;
+  current = translation = null;
   $("#detail").innerHTML = '<p class="quiet">Select a title to see its practice notes and files.</p>';
 }
 
@@ -114,7 +121,7 @@ function media(s, kind) {
 async function view(id, moveFocus = true) {
   const version = ++detailVersion;
   const detail = $("#detail");
-  current = null;
+  current = translation = null;
   detail.innerHTML = "<p>Opening score…</p>";
   status();
   try {
@@ -123,8 +130,9 @@ async function view(id, moveFocus = true) {
     current = s;
     renderList();
     const ready = s.status === "READY";
+    const check = ready && s.score_verified ? '<button data-act="check">Check files</button>' : "";
     detail.innerHTML = `<div class="head"><span class="eyebrow">Score ${Number(s.id)}</span>
-      ${key ? `<div class="controls">${ready ? '<button data-act="edit">Edit</button>' : ""}<button data-act="del">Delete</button></div>` : ""}</div>
+      ${key ? `<div class="controls">${check}${ready ? '<button data-act="edit">Edit</button>' : ""}<button data-act="del">Delete</button></div>` : ""}</div>
       <h2>${esc(s.title)}</h2><p class="composer">${esc(s.composer)}</p>
       <p class="meta">${[s.instrument,s.genre,s.key_signature,s.difficulty && "Level "+s.difficulty].filter(Boolean).map(esc).join(" · ")}</p>
       ${ready ? `<p class="notes">${esc(s.description || "No practice notes yet.")}</p>
@@ -227,12 +235,28 @@ function panel(title, html) {
   $("#panel-title").textContent = title;
   $("#panel-body").innerHTML = html;
   $("#panel").showModal();
+  $("#panel").scrollTop = 0;
 }
 function activity() {
-  const entries = log.map(e => `<li><b>${esc(e.method)} · ${e.code || "Offline"}${e.trace ? " · "+esc(e.trace.operation) : ""}</b>
-    <span>${e.ms} ms</span><code>${esc(e.url)}</code>
-    ${e.trace ? `<code>${esc(e.trace.uri)}</code>${e.trace.run ? `<small>Run ${esc(e.trace.run)}</small>` : ""}` : ""}</li>`);
-  panel("API activity", `<p class="quiet">This tab only. Credentials and query strings are omitted.</p><ol class="events">${entries.join("")}</ol>`);
+  panel("API activity", `<div class="controls" id="filters">
+    <button aria-pressed="true">All</button><button aria-pressed="false">Changes</button>
+    <button aria-pressed="false">File access</button></div><ol class="events"></ol>`);
+  const buttons = [...document.querySelectorAll("#filters button")];
+  function show(index) {
+    buttons.forEach((b, i) => b.setAttribute("aria-pressed", String(i === index)));
+    const entries = log.filter(e => index === 0 || (index === 1
+      ? e.method !== "GET" && e.path !== "translate"
+      : e.method === "GET" && /\/(score|video)$/.test(e.path)));
+    $(".events").innerHTML = entries.map((e,i) => `<li><details ${i === 0 ? "open" : ""}>
+      <summary><b>${esc(e.method)} /${esc(e.path)}</b> ${e.created ? "→ #"+e.created : e.record ? " · #"+e.record : ""}
+        <strong class="${e.code >= 400 || !e.code ? "error" : ""}">${e.code || "Offline"}</strong>
+        ${esc(e.trace?.operation)} <span>${e.role} · ${e.ms} ms</span></summary>
+      <code>${esc(e.url)}</code>${e.trace?.uri ? `<code>${esc(e.trace.uri)}</code>` : ""}
+      ${e.trace?.run ? `<small>Run ${esc(e.trace.run)}</small>` : ""}
+      </details></li>`).join("") || "<li>No matching requests in this tab.</li>";
+  }
+  buttons.forEach((b,i) => b.onclick = () => show(i));
+  show(0);
 }
 async function insights() {
   panel("Library insights", "<p>Counting published scores…</p>");
@@ -250,12 +274,46 @@ async function insights() {
   } catch (err) { if (body.firstChild === loading) body.textContent = err.message; }
 }
 
+async function checkFiles(s) {
+  panel("Check files", "<p>Comparing the stored files with the upload records…</p>");
+  const body = $("#panel-body");
+  const loading = body.firstChild;
+  try {
+    const report = await request("scores/" + s.id + "/check");
+    if (body.firstChild !== loading || current !== s) return;
+    if (report.id !== s.id || !report.files?.length) throw new Error("Refresh the score and try again.");
+    const files = report.files.map(f => {
+      const matched = f.result === "match";
+      const result = matched ? "SHA-256 match" : f.result === "missing" ? "File missing" : "Content mismatch";
+      return `<section class="audit">
+        <div class="head"><b>${f.kind === "score" ? "Sheet music" : "Video"} · ${esc(labels[f.audience])}</b>
+          <strong class="${matched ? "verified" : "error"}">${result}</strong></div>
+        <code>${esc(f.path)}</code>
+        <small>SQL · ${Number(f.expected_bytes).toLocaleString()} bytes · ${esc(f.expected_sha256.slice(0,16))}…</small>
+        ${f.actual_sha256 ? `<small>Blob · ${Number(f.bytes_read).toLocaleString()} bytes read · ${esc(f.actual_sha256.slice(0,16))}…</small>` : ""}
+        </section>`;
+    }).join("");
+    body.innerHTML = `<p>Score ${Number(s.id)} · ${esc(s.title)}</p>${files}
+      <small>Azure Functions compared the full file hashes at ${esc(new Date(report.checked_at).toLocaleTimeString())}. Only the first 16 characters are shown.</small>`;
+  } catch (err) {
+    if (body.firstChild === loading) body.textContent = err.message;
+  }
+}
+
+function practiceNote(s) {
+  if (!s.description && !translation) return "";
+  return `<div class="cue"><div><small>${s.description ? "Practice note" : "Title"}</small>
+    ${esc(s.description || s.title)}</div>${translation ? `<div lang="${esc(translation.to)}"><small>Azure AI Translator</small>
+    ${esc(translation.translated)}</div>` : ""}</div>`;
+}
+
 async function detailAction(event) {
   const btn = event.target.closest("button");
   const s = current;
   if (!s || !btn) return;
   const kind = btn.dataset.file;
   const action = btn.dataset.act;
+  if (action === "check") return checkFiles(s);
   if (action === "edit") return openForm(s);
   if (action === "del") {
     $("#remove-copy").textContent = `Remove “${s.title}” and its attached files from the library? This cannot be undone here.`;
@@ -270,7 +328,12 @@ async function detailAction(event) {
     if (action === "translate") {
       const to = $("#language").value;
       const data = await request("translate","POST",{id:s.id,to});
-      if ($("#language")?.value === to) out.textContent = data.translated + " · Azure AI Translator";
+      if (current !== s || $("#language")?.value !== to) return;
+      if (data.id !== s.id || data.to !== to || data.source !== (s.description?.trim() || s.title)) {
+        throw new Error("The saved note changed. Refresh this score before translating.");
+      }
+      translation = data;
+      out.textContent = data.translated + " · Azure AI Translator";
     } else if (kind) {
       const file = await request(`scores/${s.id}/${kind}`);
       if (s !== current) return;
@@ -281,12 +344,15 @@ async function detailAction(event) {
       const media = kind === "video" ? '<video controls playsinline autoplay></video>' :
         /\.pdf$/i.test(name) ? '<iframe title="Sheet music"></iframe>' :
         /\.(png|jpe?g)$/i.test(name) ? '<img alt="Sheet music">' : "";
-      panel(name, `${media}<p><a target="_blank" rel="noopener noreferrer">Open file</a> · ${Number(file.bytes).toLocaleString()} bytes</p>
+      panel(name, `${practiceNote(s)}${media}<p><a target="_blank" rel="noopener noreferrer">Open file</a> · ${Number(file.bytes).toLocaleString()} bytes</p>
         <small>Read-only link · expires ${esc(new Date(file.expires).toLocaleTimeString())}</small>`);
       $("#panel-body a").href = url.href;
-      if (media) $("#panel-body").firstElementChild.src = url.href;
+      if (media) $("#panel-body :is(iframe,video,img)").src = url.href;
     }
-  } catch (err) { out.textContent = err.message; }
+  } catch (err) {
+    out.textContent = err.message;
+    if (out.isConnected) out.scrollIntoView({block:"nearest"});
+  }
   finally { btn.disabled = false; }
 }
 
@@ -362,7 +428,12 @@ $("#rows").onclick = e => {
   if (row) view(row.dataset.id);
 };
 $("#detail").onclick = detailAction;
-$("#detail").onchange = e => { if (e.target.id === "language") $("#translation").textContent = ""; };
+$("#detail").onchange = e => {
+  if (e.target.id === "language") {
+    translation = null;
+    $("#translation").textContent = "";
+  }
+};
 form.onsubmit = save;
 setMode();
 load();

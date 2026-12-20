@@ -100,9 +100,22 @@ fieldset {min-width: 0; border: none; border-top: 1px solid var(--line); margin:
 legend {font: 600 1.1rem var(--serif); padding: 0 .8rem 0 0}
 .form-footer {position: sticky; bottom: -1px; padding: .65rem 0; background: var(--paper)}
 .events {list-style: none; padding: 0}
-.events li {padding-block: 1rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere}
+#panel:has(.events) {width: min(95vw,56rem)}
+#filters button {padding: .35rem .65rem}
+#filters button[aria-pressed=true] {background: var(--ink); color: var(--paper)}
+.events summary {cursor: pointer; padding: .2rem 0; overflow: auto}
+.events strong {margin-inline: .45rem}
+.events li {padding-block: .58rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere}
 .events span {float: right; color: var(--muted)}
 .events code {display: block; white-space: normal; margin-top: .4rem; font-size: .83rem; color: var(--muted)}
+.cue {display: flex; flex-wrap: wrap; gap: .65rem 1rem; padding: .8rem 1rem; background: var(--tint); margin-bottom: .8rem}
+.cue > div {flex: 1 1 16rem; overflow-wrap: anywhere; max-height: 9rem; overflow: auto}
+.cue small {margin: 0 0 .25rem}
+.audit {padding: 1rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere}
+.audit .head {margin-bottom: .4rem; flex-wrap: wrap}
+.audit .verified {color: #21634e}
+.audit code {font-size: .92rem}
+.audit small {font-family: Menlo, monospace}
 .bar {display: grid; grid-template-columns: 6rem 1fr 2rem; align-items: center; gap: 1rem; margin-block: .5rem; overflow-wrap: anywhere}
 progress {accent-color: var(--ink); width: 100%}
 @media(max-width: 850px) {

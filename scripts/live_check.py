@@ -39,6 +39,10 @@ def check(method, path, expected, data=None, teacher=False):
             'role':'teacher' if teacher else 'reader'}
     if result.get('trace'):
         item.update(result['trace'])
+    if method == 'DELETE' and res.status_code == 204 and res.headers.get('X-Workflow-Uri'):
+        uri = res.headers['X-Workflow-Uri']
+        assert '?' not in uri and uri.endswith('/' + path)
+        item.update(operation='DIA',uri=uri,run=res.headers.get('X-Workflow-Run',''))
     LOG.append(item)
     print(method,path,item['role'],res.status_code,ms,'ms',item.get('operation',''),flush=True)
     if res.status_code != expected:
@@ -103,6 +107,14 @@ def run():
         row = check('GET',path,200)
         assert row['title']==title and row['score_verified'] and row['video_verified']
         assert 'score_evidence' not in row and 'score_blob_path' not in row
+        check('GET',path+'/check',403)
+        report = check('GET',path+'/check',200,teacher=True)
+        assert report['id'] == ident and len(report['files']) == 2
+        for item,ext in zip(report['files'],('pdf','mp4')):
+            raw = (ROOT / 'demo' / ('Window-Light.'+ext)).read_bytes()
+            assert item['result'] == 'match' and item['bytes_read'] == item['expected_bytes'] == len(raw)
+            assert item['actual_sha256'] == item['expected_sha256'] == hashlib.sha256(raw).hexdigest()
+        LOG.append({'verified_files':report['files'],'checked_at':report['checked_at']})
         score = download(check('GET',path+'/score',200),'pdf')
         check('GET',path+'/video',403)
         clip = download(check('GET',path+'/video',200,teacher=True),'mp4')
@@ -110,9 +122,14 @@ def run():
         check('PUT',path,200,{**meta,**video,'difficulty':3},True)
         readback = check('GET',path,200)
         assert readback['difficulty']==3 and readback['updated_at'] != row['updated_at']
+        # Keep file identities across the metadata update and read the new bilingual cue.
+        assert all(readback[k+'_sha256']==row[k+'_sha256'] for k in ('score','video'))
+        assert readback['description']==meta['description']
         stats = check('GET','stats',200)
         assert stats['total']==len(rows) and stats['with_demo']>=1
         tr = check('POST','translate',200,{'id':ident,'to':'zh-Hans'})
+        assert tr['id']==ident and tr['to']=='zh-Hans' and tr['source']==meta['description']
+        assert check('GET',path,200)['description']==meta['description']
         assert tr['translated'] != meta['description'] and any('\u4e00'<=c<='\u9fff' for c in tr['translated'])
         LOG.append({'translated':tr['translated'],'total':stats['total'],'with_demo':stats['with_demo']})
         print('Translator:',tr['translated'],flush=True)

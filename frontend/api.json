@@ -7,6 +7,9 @@
     "UIA": "PUT /api/scores/{id}",
     "DIA": "DELETE /api/scores/{id}",
     "VUP": "POST /api/scores/{id}/video",
+    "check": "GET /api/scores/{id}/check",
+    "stats": "GET /api/stats",
+    "translate": "POST /api/translate",
     "read": "GET /api/scores/{id}/{score|video}"
   }
 }

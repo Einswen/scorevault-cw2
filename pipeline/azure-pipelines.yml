@@ -29,6 +29,15 @@ steps:
       fi
     displayName: Check workflow exports and service contracts
 
+  - script: |
+      set -e
+      if [ -n "$SV_RELEASE_SHA" ] && [ "$SV_RELEASE_SHA" = "$BUILD_SOURCEVERSION" ]; then
+        NODE_PATH="$SV_UI_MODULES" CHROMIUM_PATH="$SV_BROWSER" node tests/ui.cjs
+      else
+        echo "No release requested. Browser checks run on the configured release agent."
+      fi
+    displayName: Test desktop and mobile workflows before release
+
   - task: PublishBuildArtifacts@1
     displayName: Publish scorevault-site
     inputs:

@@ -6,6 +6,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from pathlib import PurePath
 
+from azure.core.exceptions import ResourceNotFoundError
 from azure.storage.blob import BlobClient, BlobSasPermissions, generate_blob_sas
 
 from .api import Problem
@@ -89,7 +90,7 @@ def attachment(obj, kind):
             'file_sha256': hashlib.sha256(raw).hexdigest()}
 
 
-def issue(row, kind, is_teacher):
+def asset(row, kind, is_teacher):
     ident = int(row['id'])
     name = row.get(kind + '_file_name')
     if not name or row.get('status') != 'READY':
@@ -104,6 +105,43 @@ def issue(row, kind, is_teacher):
         raise Problem(409, 'This legacy file has no verified upload. Use a new edition.')
     blob = BlobClient.from_connection_string(os.environ['AzureWebJobsStorage'], 'library', path,
                                              retry_total=1, connection_timeout=5, read_timeout=10)
+    return blob, path, name
+
+
+def verify_files(row):
+    """Compare the published SQL manifest with private Blob bytes, on demand."""
+    results = []
+    for kind, mib in [('score', 6), ('video', 12)]:
+        if not row.get(kind + '_file_name'):
+            continue
+        blob, path, _ = asset(row, kind, True)
+        expected = row[kind + '_bytes']
+        if type(expected) is not int or not 0 < expected <= mib * 1024 * 1024:
+            raise Problem(409, 'File size outside the verification limit.')
+        item = {'kind': kind, 'path': 'library/' + path, 'audience': row.get(kind + '_access'),
+                'expected_bytes': expected, 'expected_sha256': row[kind + '_sha256']}
+        try:
+            # A bounded extra byte detects appended data without reading an arbitrary object.
+            stream = blob.download_blob(offset=0, length=expected + 1)
+            digest = hashlib.sha256()
+            count = 0
+            for block in stream.chunks():
+                digest.update(block)
+                count += len(block)
+            item.update(bytes_read=count, actual_sha256=digest.hexdigest(),
+                        result='match' if count == expected and digest.hexdigest() == item['expected_sha256']
+                        else 'mismatch')
+        except ResourceNotFoundError:
+            item.update(result='missing')
+        results.append(item)
+    if not results:
+        raise Problem(409, 'No uploaded files to check.')
+    return {'id': int(row['id']), 'files': results, 'checked_at': datetime.now(timezone.utc).isoformat()}
+
+
+def issue(row, kind, is_teacher):
+    blob, path, name = asset(row, kind, is_teacher)
+    ident = int(row['id'])
     if blob.get_blob_properties().size != row[kind + '_bytes']:
         raise Problem(409, 'File length does not match the catalogue.')
     expires = datetime.now(timezone.utc) + timedelta(minutes=2)

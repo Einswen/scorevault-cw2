@@ -28,7 +28,7 @@ def handle(req):
         translated = r.json()[0]['translations'][0]['text']
     except (requests.RequestException, ValueError, KeyError, IndexError, TypeError):
         raise Problem(502, 'Translator is temporarily unavailable. The original is unchanged.') from None
-    return response({'id': ident, 'translated': translated, 'to': to, 'trace': trace})
+    return response({'id': ident, 'source': text, 'translated': translated, 'to': to, 'trace': trace})
 
 
 def main(req: func.HttpRequest) -> func.HttpResponse:

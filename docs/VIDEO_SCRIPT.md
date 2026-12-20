@@ -10,54 +10,54 @@ Start the session using [PAUSED.md](PAUSED.md). Sign in as teacher and set the b
 | --- | --- |
 | Title | Window Light |
 | Composer | ScoreVault Studio (AI-assisted) |
-| Instrument, level and key | Piano, 2, C major |
+| Instrument, genre, level and key | Piano, Study, 2, C major |
 | Practice notes | Play the last bar more softly than the first. |
 | Sheet music | Window-Light.pdf, Original work, Everyone |
 | Rights reference | AI-assisted teaching example, study 01 |
 | Demonstration | Window-Light.mp4, Original recording, Teacher only |
 | Recording reference | Synthesised practice track, study 01 |
 
-## 0:00–0:20 · Start with the teaching problem
+## 0:00–0:18 · The teaching problem
 
-*Camera on. Show the library.*
+*Open on camera with the library visible.*
 
-“A teacher wants to share a piano exercise with everyone but keep its demonstration private. A shared folder makes it easy to send both files to the wrong audience. I’m Bowen Lai. I’ll show how ScoreVault handles those two decisions on the same piece of music.”
+“I’m Bowen Lai. My students need this score, but the demonstration is private. Can a student read the music and the teacher’s instructions without gaining access to the recording? I’ll test that in ScoreVault.”
 
-## 0:20–1:08 · Create and retrieve
+## 0:18–1:02 · Create and retrieve
 
-*Choose New score. Add the PDF first to fill the title. Enter the values above, save and point to the new ID. Refresh, search for Window Light and select the matching title. Open Activity.*
+*Choose the two files, set the audiences and save. Point to the returned ID. Use Refresh, select the title and open Activity. Expand a row to show the two URIs.*
 
-“The sheet and recording have different rights references and audiences. The first POST creates the score. Its workflow inserts a pending SQL row, writes the PDF to Blob Storage and marks the row ready before returning 201. A second POST attaches the video. Refresh retrieves the collection. Selecting this title makes a separate GET for its ID. Here are the Azure endpoints and the response times from this session.”
+“Here’s Window Light. The sheet is for everyone. The recording is for the teacher. Each has a separate rights reference. The first POST creates the score and returns 201. The second attaches the video to that ID. Refresh lists all scores. Selecting this title fetches just one. Here are the two GET paths, with the Function and Logic App addresses.”
 
-## 1:08–1:55 · Show the Azure evidence while the record exists
+## 1:02–1:55 · Follow one ID through Azure
 
-*Show the group, the successful CIA run, the SQL result and both Blob paths. Point to one matching ID across all three.*
+*Show Azure resources, the CIA run, SQL row and both Blob paths. Return to the same title and choose Check files.*
 
-“Azure Storage hosts the website. These Logic Apps run the SQL and Blob operations. Here is the create run. Follow the same ID to the database. SQL holds paths, byte counts and the two access choices. The files sit in a private container. This lets the catalogue load text without transferring every recording.”
+“Azure Storage hosts the site. Follow the ID through the create workflow. The Logic App inserts a pending SQL row, writes the PDF to Blob Storage, then publishes the row. This keeps unfinished scores out of the student catalogue. Here are the two paths in SQL and the actual files. My first advanced feature uses Azure Functions. Check files reads the stored bytes and compares them with the upload hashes. It can detect a different file even if its size is identical.”
 
-## 1:55–2:45 · Demonstrate the two advanced services
+## 1:55–2:49 · Test the learner experience
 
-*Play the private clip as teacher. Open Insights. Switch to reader, open the PDF, try the video and translate the note. Leave the original visible.*
+*Play the clip as teacher. Switch to reader. Translate the note before opening the PDF. Show both languages. Request the clip, then open Activity and select File access.*
 
-“My first advanced feature is Azure Functions. It counts published scores by instrument, and it checks access for each file. As a teacher I can play this clip. As a reader I can open the sheet, but the same video request returns 403. An allowed request gets a two-minute link for just that file. My second feature is Azure AI Translator. It reads this saved practice instruction and displays the translation alongside the original.”
+“The teacher can play this clip. Now I’m a reader. My second advanced feature is Azure AI Translator. It reads the saved instruction. Here, the last bar should be softer than the first. I can see both languages while I practise from the PDF. What about the recording? The same video request returns 403. The function checks each file separately. An allowed viewer gets a read link to one file for two minutes.”
 
-## 2:45–3:37 · Update, verify and delete
+## 2:49–3:37 · Verify the update and deletion
 
-*Sign in with the masked key field. Change level 2 to 3. Select the title again. Delete it. Open Activity, the DIA run, the SQL query and the refreshed container.*
+*Sign back in privately. Edit level 2 to 3 and reselect the title. Delete only this new score. Show Activity, DIA, the same SQL query and the refreshed container.*
 
-“PUT changes the level. A fresh GET confirms the saved value. Delete marks the record pending, removes the files and then deletes the SQL row. Here is the 204 response and the follow-up 404. The workflow shows both delete actions. Running the same query now returns no record, and refreshing the container removes this ID’s folder.”
+“Back as teacher, I’ll change the level from two to three. PUT replaces the editable fields and keeps both files. A fresh GET confirms level three. I’ll now delete this score. DELETE returns 204. Reading that ID again gives 404. The workflow first hides the record, then removes both files before deleting the row. That order lets me verify the result straight away. Here’s the empty query result and the refreshed container.”
 
-## 3:37–4:08 · Show the delivery chain
+## 3:37–4:04 · Trace the release
 
-*Show the matching commit in GitHub and Azure DevOps. Open the successful run, the test output, the published artifact and the deployment verification.*
+*Match the GitHub commit to the successful Azure DevOps run. Show the tests, artifact and release verification.*
 
-“This commit triggered the front-end build on my self-hosted Azure DevOps agent. The build compares six HTTP routes with the workflow definitions, checks the service contracts and publishes five public files. For this approved revision, the release also reads the files back from Storage and checks that their bytes match.”
+“This GitHub commit triggered the Azure DevOps build. The release checked six workflow routes, ran service tests and tested the interface at desktop and phone widths. It published five site files and read each one back from Azure Storage to verify the deployment.”
 
-## 4:08–4:40 · Explain changes and acknowledge assistance
+## 4:04–4:40 · Reflect and acknowledge assistance
 
-*Return to camera and the library.*
+*Return to camera. Explain why the design changed and acknowledge the actual help you used.*
 
-“CW1 proposed per-user grants and multiple editions. For one teaching studio, I kept one score and one clip per record, with a teacher key and separate file policies. PUT and synchronous deletion make persistence easy to verify. Uploads through Logic Apps simplify coordination but limit clip size. For longer lessons I would use scoped direct uploads and verify them before publishing. DeepSeek and OpenAI Codex assisted with implementation, testing, sample media and this walkthrough.”
+“For one studio, I simplified CW1’s ScoreShelf to one teacher and one edition per score. That keeps permissions clear but loses individual grants and version history. Checking files adds a read, so it runs on demand. For longer videos I’d verify direct uploads in the background. DeepSeek helped with early code. OpenAI Codex helped review requirements, implement, deploy and test the system, and prepare the examples and walkthrough.”
 
 ## Query for the recording
 

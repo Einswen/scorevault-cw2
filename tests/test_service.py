@@ -5,6 +5,7 @@ import os
 import unittest
 from unittest.mock import Mock, patch
 
+from azure.core.exceptions import ResourceNotFoundError
 import azure.functions as func
 import catalogue
 import stats
@@ -67,6 +68,65 @@ class Contract(unittest.TestCase):
         self.assertEqual(catalogue.main(req(id=9,asset='video')).status_code,403)
         self.assertNotIn(b'score_evidence',catalogue.main(req(id=9)).get_body())
         self.assertNotIn(b'blob_path',catalogue.main(req(id=9,token='test-only')).get_body())
+
+    @patch('catalogue.call')
+    def test_check_is_teacher_only(self, invoke):
+        self.assertEqual(catalogue.main(req(id=9, asset='check')).status_code, 403)
+        invoke.assert_not_called()
+
+    @patch.dict(os.environ, {'AzureWebJobsStorage': 'test'})
+    @patch('shared.media.BlobClient.from_connection_string')
+    @patch('catalogue.call')
+    def test_check_two_files_and_wrong_content_of_equal_length(self, invoke, create):
+        raw = b'ABCD'
+        digest = hashlib.sha256(raw).hexdigest()
+        invoke.return_value = (dict(ROW, score_bytes=4, score_sha256=digest,
+                                    video_bytes=4, video_sha256=digest, video_evidence='Synth',
+                                    video_license='ORIGINAL', video_blob_path='library/9/video/v.mp4'), {})
+        client = create.return_value
+        client.download_blob.return_value.chunks.side_effect = [[b'AB',b'CD'],[b'ABCE']]
+        res = catalogue.main(req(id=9,asset='check',token='test-only'))
+        self.assertEqual(res.status_code,200)
+        files = json.loads(res.get_body())['files']
+        self.assertEqual([r['result'] for r in files],['match','mismatch'])
+        self.assertEqual(files[0]['actual_sha256'],digest)
+        self.assertEqual(files[1]['path'],'library/9/video/v.mp4')
+        client.download_blob.assert_called_with(offset=0,length=5)
+        self.assertNotIn(b'url',res.get_body())
+        self.assertNotIn(b'Synth',res.get_body())
+
+    @patch.dict(os.environ, {'AzureWebJobsStorage': 'test'})
+    @patch('shared.media.BlobClient.from_connection_string')
+    @patch('catalogue.call')
+    def test_check_missing_and_oversized_files(self, invoke, create):
+        row = dict(ROW,video_file_name=None)
+        invoke.return_value = (row,{})
+        create.return_value.download_blob.side_effect = ResourceNotFoundError()
+        result = catalogue.main(req(id=9,asset='check',token='test-only'))
+        self.assertEqual(json.loads(result.get_body())['files'][0]['result'],'missing')
+        row['score_bytes'] = 6*1024**2+1
+        self.assertEqual(catalogue.main(req(id=9,asset='check',token='test-only')).status_code,409)
+        self.assertEqual(create.return_value.download_blob.call_count,1)
+
+    @patch.dict(os.environ, {'DIA_URL':'https://example.logic.azure.com/scores/{id}?sig=fixture'})
+    @patch('shared.api.requests.request')
+    def test_delete_keeps_204_body_empty_and_exposes_safe_run(self, request):
+        request.return_value=Mock(status_code=204,headers={'x-ms-workflow-run-id':'run-03'})
+        result=catalogue.main(req('DELETE',id=9,token='test-only'))
+        self.assertEqual(result.status_code,204)
+        self.assertFalse(result.get_body())
+        self.assertEqual(result.headers['X-Workflow-Uri'],'https://example.logic.azure.com/scores/9')
+        self.assertEqual(result.headers['X-Workflow-Run'],'run-03')
+
+    @patch('translate.call',return_value=(dict(ROW,description='Softer here.'),{}))
+    @patch('translate.requests.post')
+    def test_translation_uses_the_saved_note_and_survives_service_failure(self, post, lookup):
+        post.return_value.json.return_value=[{'translations':[{'text':'更轻。'}]}]
+        data={'id':9,'to':'zh-Hans','text':'client input'}
+        result=json.loads(translate.main(req('POST',data)).get_body())
+        self.assertEqual((result['id'], result['source'], result['translated']), (9,'Softer here.','更轻。'))
+        post.return_value.json.return_value=[]
+        self.assertEqual(translate.main(req('POST',data)).status_code,502)
 
     def test_unverified_assets(self):
         for values in ({'status':'DELETE_PENDING'}, {'score_blob_path':'library/1/score/study.pdf'},
