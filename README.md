@@ -63,10 +63,3 @@ Teaching: `POST /auth/register | /auth/login`, `GET /auth/me`, `GET /teaching/us
 
 Scores are limited to 6 MiB and recordings to 12 MiB. Base64 adds about a third to request size. One published submission per assignment is enforced by a filtered SQL index. An interrupted upload may leave an unpublished record or blob requiring reconciliation. Rights references are supplied by uploaders. Queries restrict classroom rows by kind before participant filtering in Functions. Large deployments would need indexed participant queries and pagination. A previously issued read token remains valid for up to two minutes.
 
-## AI assistance and sources
-
-DeepSeek assisted with the teaching layer, interface and deployment. OpenAI Codex assisted with implementation, access control, data recovery, tests, Azure deployment, recording preparation and narration.
-
-- Ulster University (2026) *COM682 Cloud Native Development, Coursework 2 brief and assessment rubric*, and *Module Guide 2026–27*. [Blackboard course](https://learning.ulster.ac.uk/ultra/courses/_415226_1/outline).
-- Microsoft: [Logic Apps request triggers](https://learn.microsoft.com/en-us/azure/logic-apps/logic-apps-http-endpoint), [logic apps error handling](https://learn.microsoft.com/en-us/azure/logic-apps/error-exception-handling), [scoped Blob SAS](https://learn.microsoft.com/en-us/azure/storage/blobs/sas-service-create-python), [workflow security](https://learn.microsoft.com/en-us/azure/logic-apps/set-up-security-permissions).
-- Stanisław Ubermanowicz, [Ave Maria](https://commons.wikimedia.org/wiki/File:Ave_Maria_F.Schubert_C_major.webm) and [Ogrodzie Oliwny](https://commons.wikimedia.org/wiki/File:Ogrodzie_Oliwny_E_minor.webm), staff editions and demonstrations, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), unchanged. Additional keyboard editions from Mutopia and piano recordings by KasraR on Commons, transcoded from OGV to MP4. See individual file links on the score pages.
